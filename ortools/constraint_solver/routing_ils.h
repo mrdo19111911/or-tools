@@ -28,217 +28,9 @@
 #include "ortools/constraint_solver/routing_ils.pb.h"
 #include "ortools/constraint_solver/routing_parameters.pb.h"
 #include "ortools/util/bitset.h"
+#include "ortools/constraint_solver/routing_ils_ruin.h"
 
 namespace operations_research {
-
-// Wraps a routing assignment providing extra features.
-class RoutingSolution {
- public:
-  explicit RoutingSolution(const RoutingModel& model);
-
-  // Initializes the routing solution for the given assignment.
-  void Reset(const Assignment* assignment);
-
-  // Initializes next and prev pointers for the route served by the given
-  // vehicle, if not already done.
-  void InitializeRouteInfoIfNeeded(int vehicle);
-
-  // Returns whether node belongs to a route that has been initialized.
-  bool BelongsToInitializedRoute(int64_t node) const;
-
-  // Returns the next node index of the given node.
-  int64_t GetNextNodeIndex(int64_t node) const;
-
-  // Returns the previous node index of the given node.
-  // This must be called for node belonging to initialized routes.
-  int64_t GetInitializedPrevNodeIndex(int64_t node) const;
-
-  // Returns the number of visits performed by the given vehicle.
-  // This must be called for a vehicle associated with an initialized route.
-  int GetRouteSize(int vehicle) const;
-
-  // Returns whether node can be removed from the solution.
-  // This must be called for node belonging to initialized routes.
-  bool CanBeRemoved(int64_t node) const;
-
-  // Removes the node with the given node.
-  // This must be called for node belonging to initialized routes.
-  void RemoveNode(int64_t node);
-
-  // Removes the performed sibling pickup or delivery of node, if any.
-  void RemovePerformedPickupDeliverySibling(int64_t node);
-
-  // Randomly returns the next or previous visit of the given performed
-  // visit. Returns -1 if there are no other available visits. When the
-  // selected adjacent vertex is a vehicle start/end, we always pick the
-  // visit in the opposite direction.
-  // This must be called for a performed visit belonging to an initialized
-  // route.
-  int64_t GetRandomAdjacentVisit(
-      int64_t visit, std::mt19937& rnd,
-      std::bernoulli_distribution& boolean_dist) const;
-
-  // Returns a randomly selected sequence of contiguous visits that includes
-  // the seed visit.
-  // This must be called for a performed seed visit belonging to an
-  // initialized route.
-  std::vector<int64_t> GetRandomSequenceOfVisits(
-      int64_t seed_visit, std::mt19937& rnd,
-      std::bernoulli_distribution& boolean_dist, int size) const;
-
- private:
-  const RoutingModel& model_;
-  std::vector<int64_t> nexts_;
-  std::vector<int64_t> prevs_;
-  std::vector<int> route_sizes_;
-
-  // Assignment that the routing solution refers to. It's changed at every
-  // Reset call.
-  const Assignment* assignment_ = nullptr;
-};
-
-// Ruin interface.
-class RuinProcedure {
- public:
-  virtual ~RuinProcedure() = default;
-
-  // Returns next accessors describing the ruined solution.
-  virtual std::function<int64_t(int64_t)> Ruin(
-      const Assignment* assignment) = 0;
-};
-
-// Removes a number of routes that are spatially close together.
-class CloseRoutesRemovalRuinProcedure : public RuinProcedure {
- public:
-  CloseRoutesRemovalRuinProcedure(RoutingModel* model, std::mt19937* rnd,
-                                  size_t num_routes,
-                                  int num_neighbors_for_route_selection);
-  // Returns next accessors where at most num_routes routes have been shortcut,
-  // i.e., next(shortcut route begin) = shortcut route end.
-  // Next accessors for nodes belonging to shortcut routes are still set to
-  // their original value and should not be used.
-  std::function<int64_t(int64_t)> Ruin(const Assignment* assignment) override;
-
- private:
-  const RoutingModel& model_;
-  const RoutingModel::NodeNeighborsByCostClass* const neighbors_manager_;
-  const size_t num_routes_;
-  std::mt19937& rnd_;
-  std::uniform_int_distribution<int64_t> node_dist_;
-  SparseBitset<int64_t> removed_routes_;
-};
-
-// Removes a number of non start/end nodes by performing a random walk on the
-// routing solution graph described by the assignment.
-// Note that the removal of a pickup and delivery counts as the removal of a
-// single entity.
-class RandomWalkRemovalRuinProcedure : public RuinProcedure {
- public:
-  RandomWalkRemovalRuinProcedure(RoutingModel* model, std::mt19937* rnd,
-                                 int walk_length,
-                                 int num_neighbors_for_route_selection);
-
-  std::function<int64_t(int64_t)> Ruin(const Assignment* assignment) override;
-
- private:
-  // Returns the next node towards which the random walk is extended.
-  int64_t GetNextNodeToRemove(const Assignment* assignment, int node);
-
-  const RoutingModel& model_;
-  RoutingSolution routing_solution_;
-  const RoutingModel::NodeNeighborsByCostClass* const neighbors_manager_;
-  std::mt19937& rnd_;
-  const int walk_length_;
-  std::uniform_int_distribution<int64_t> node_dist_;
-  std::bernoulli_distribution boolean_dist_;
-};
-
-// Applies one or more ruin procedures according to the selected composition
-// strategy.
-class CompositeRuinProcedure : public RuinProcedure {
- public:
-  // Composition strategy interface.
-  class CompositionStrategy {
-   public:
-    explicit CompositionStrategy(std::vector<RuinProcedure*> ruin_procedures);
-    virtual ~CompositionStrategy() = default;
-
-    // Returns the selected ruin procedures.
-    virtual const std::vector<RuinProcedure*>& Select() = 0;
-
-   protected:
-    // Contains ptrs to the available ruins.
-    std::vector<RuinProcedure*> ruins_;
-  };
-
-  CompositeRuinProcedure(
-      RoutingModel* model,
-      std::vector<std::unique_ptr<RuinProcedure>> ruin_procedures,
-      RuinCompositionStrategy::Value composition_strategy, std::mt19937* rnd);
-
-  std::function<int64_t(int64_t)> Ruin(const Assignment* assignment) override;
-
- private:
-  // Creates a new assignment from the given next accessor.
-  const Assignment* BuildAssignmentFromNextAccessor(
-      const std::function<int64_t(int64_t)>& next_accessor);
-
-  const RoutingModel& model_;
-  std::vector<std::unique_ptr<RuinProcedure>> ruin_procedures_;
-  std::unique_ptr<CompositionStrategy> composition_strategy_;
-
-  // Used by BuildAssignmentFromNextAccessor to rebuild a proper assignment
-  // from next accessors. Stored at the object level to minimize re-allocations.
-  Assignment* ruined_assignment_;
-  Assignment* next_assignment_;
-};
-
-// Performs a ruin based on the Slack Induction by String Removals (SISR)
-// procedure described in "Slack Induction by String Removals for Vehicle
-// Routing Problems" by Jan Christiaens and Greet Vanden Berghe, Transportation
-// Science 2020.
-// Link to paper:
-// https://kuleuven.limo.libis.be/discovery/search?query=any,contains,LIRIAS1988666&tab=LIRIAS&search_scope=lirias_profile&vid=32KUL_KUL:Lirias&offset=0
-// Note that, in this implementation, the notion of "string" is replaced by
-// "sequence".
-//  In short, at every ruin application a number of routes are
-// disrupted. This number of routes is selected according to a careful
-// combination of user-defined parameters and solution and instance properties.
-// Every selected route is then disrupted by removing a contiguous sequence of
-// visits, possibly bypassing a contiguous subsequence.
-// See also SISRRuinStrategy in ils.proto.
-class SISRRuinProcedure : public RuinProcedure {
- public:
-  SISRRuinProcedure(RoutingModel* model, std::mt19937* rnd,
-                    int max_removed_sequence_size, int avg_num_removed_visits,
-                    double bypass_factor, int num_neighbors);
-
-  std::function<int64_t(int64_t)> Ruin(const Assignment* assignment) override;
-
- private:
-  int RuinRoute(const Assignment& assignment, int64_t seed_visit,
-                double global_max_sequence_size);
-
-  // Removes a randomly selected sequence that includes the given seed visit.
-  void RuinRouteWithSequenceProcedure(int64_t seed_visit, int sequence_size);
-
-  // Randomly removes a sequence including the seed visit but bypassing and
-  // preserving a random subsequence.
-  void RuinRouteWithSplitSequenceProcedure(int64_t route, int64_t seed_visit,
-                                           int sequence_size);
-
-  const RoutingModel& model_;
-  std::mt19937& rnd_;
-  int max_removed_sequence_size_;
-  int avg_num_removed_visits_;
-  double bypass_factor_;
-  const RoutingModel::NodeNeighborsByCostClass* const neighbors_manager_;
-  std::uniform_int_distribution<int64_t> node_dist_;
-  std::bernoulli_distribution boolean_dist_;
-  std::uniform_real_distribution<double> probability_dist_;
-  SparseBitset<int64_t> ruined_routes_;
-  RoutingSolution routing_solution_;
-};
 
 // Returns a DecisionBuilder implementing a perturbation step of an Iterated
 // Local Search approach.
@@ -284,6 +76,116 @@ std::unique_ptr<NeighborAcceptanceCriterion> MakeNeighborAcceptanceCriterion(
 std::pair<double, double> GetSimulatedAnnealingTemperatures(
     const RoutingModel& model,
     const SimulatedAnnealingAcceptanceStrategy& sa_params, std::mt19937* rnd);
+
+// [patch] Fast-path ILS: array-based SISR ruin & recreate (Christiaens &
+// Vanden Berghe, 2020) with simulated annealing, used for simple capacitated
+// models. It never touches the CP solver nor the filters.
+struct FastIlsResult {
+  // Per vehicle, variable indices of the visits (no start/end).
+  std::vector<std::vector<int64_t>> routes;
+  int64_t cost = 0;
+  int64_t iterations = 0;
+  // [dot14] Restore checks (RunFastIls `verify`): the routes last accepted
+  // (empty if none), and whether a check failed (the search then stopped
+  // early: the model has constraints the fast path does not know).
+  std::vector<std::vector<int64_t>> verified_routes;
+  bool verify_failed = false;
+};
+
+// [dot14] Restore check of routes (as FastIlsResult::routes) of model cost
+// `cost`: 1 if the CP restore accepts them with that objective, 0 if not,
+// -1 if it could not tell (e.g. the search was cancelled).
+using FastIlsVerify = std::function<int(
+    const std::vector<std::vector<int64_t>>& routes, int64_t cost)>;
+
+// True iff the model is a "simple capacitated" model handled exactly by the
+// fast path: arc costs may differ between cost classes (vehicles of a same
+// cost class must share depot arc costs), any fixed costs, pickup & delivery
+// pairs as below, disjunctions only of a single index with max cardinality 1
+// (optional visit with a penalty), allowed vehicles per index (at most 64
+// vehicle classes then), any maximum number of active vehicles, only pure
+// capacity dimensions (unary non-negative transits, zero slack, no soft
+// bounds/span costs/breaks) plus at most one route length dimension (binary
+// non-negative transits identical for all vehicles, zero slack, no cost;
+// per-vehicle bound on the route total) and one time dimension with windows
+// and waiting, no visit types.
+// [patch md] Vehicles may have their own start/end nodes (several depots),
+// and the length / time transits may depend on the vehicle (e.g.
+// AddDimensionWithVehicleTransits): one arc matrix is kept per group of
+// vehicles with the same cost (transit) class and the same start/end arcs,
+// identical matrices merged; at most 128 groups per kind and 1 GiB of
+// matrices. Forced-inactive optional indices (e.g. unused depot nodes) are
+// left out with their penalty.
+// [patch pd] Pickup & delivery pairs (AddPickupAndDelivery) are accepted when
+// each pair has a single pickup and a single delivery, each index is in at
+// most one pair, both are mandatory (see [patch pdo]), any policy (see
+// [patch lifo]);
+// capacity demands may then be negative at deliveries (with pickup + delivery
+// demand >= 0, at most one such dimension, start cumul 0): the running load is
+// checked at every visit. CONVENTION: the fast path cannot read hand-added CP
+// constraints in general, so for a model with pairs it ALWAYS serves both
+// visits of a pair on the same route, pickup first (the strictest usual
+// semantics, which implies VehicleVar(p) == VehicleVar(d) and
+// CumulVar(p) <= CumulVar(d) on time / length / non-negative dimensions).
+// [patch pdo] A pair whose pickup and delivery are both optional (single-index
+// disjunctions with penalties X, Y >= 0) is served whole or left out whole at
+// cost X + Y (never half served, as PickupDeliveryFilter and
+// VehicleVar(p) == VehicleVar(d) require); if either index is mandatory, so
+// is the pair.
+// [patch lifo] Any pickup & delivery policy per vehicle (NO_ORDER, LIFO,
+// FIFO, possibly different between vehicles): on a LIFO route the pairs are
+// nested like a stack, on a FIFO route delivered in the order of their
+// pickups (as PathTransitPrecedenceConstraint and PickupDeliveryFilter
+// require); visits outside pairs are free.
+// Same-vehicle groups other than {pickup, delivery} of a pair and path
+// precedences other than pickup -> delivery on such a dimension are rejected.
+// Conservative: returns false when unsure. The model must be closed.
+bool FastIlsIsApplicable(const RoutingModel& model);
+
+// Runs the fast-path ILS from `initial_routes` (per vehicle, variable indices
+// of visits, as returned by RoutingModel::AssignmentToRoutes). Returns the
+// best solution found. [dot13] `poll` (may be empty) is called every few
+// hundred iterations with the best cost (model units) and the number of
+// iterations; the search stops when it returns false. [dot14] `verify` (may
+// be empty) checks the best routes with the CP solver at a few points of the
+// search, outside its loop (once the best improved after max(30 ms, 3%) of
+// the time, at the latest at 10%; again at 50% if the best changed): the
+// search stops at the first rejection (verify_failed).
+FastIlsResult RunFastIls(
+    const RoutingModel& model,
+    const std::vector<std::vector<int64_t>>& initial_routes,
+    const RoutingSearchParameters& parameters, uint64_t seed,
+    absl::Duration time_limit,
+    const std::function<bool(int64_t, int64_t)>& poll,
+    const FastIlsVerify& verify = nullptr);
+
+// [dot15] Break starts for `routes` (as FastIlsResult::routes) of the vehicles
+// with an interbreak rule (SetBreakDistanceDurationOfVehicle): (interval,
+// start) of each performed break of a schedule found by a bounded
+// enumeration; vehicles without one found are left out. Used as a first try
+// of the restores of the fast path (the CP finalizer, placing break starts
+// from their minimum, can take very long on such routes).
+std::vector<std::pair<IntervalVar*, int64_t>> FastIlsBreakHints(
+    const RoutingModel& model,
+    const std::vector<std::vector<int64_t>>& routes);
+
+// [dot13] Progress of the fast path of `model` (kept outside RoutingModel):
+// `callback(cost, iterations, seconds)` is called when the fast path has a
+// better solution (at most every 200 ms, and once at the end if the last best
+// was not reported; seconds since the fast path started); returning false
+// stops the search (the best routes are then restored as usual). The fast
+// path also stops on model->CancelSearch() and when its iterations (one
+// solution each) reach the remaining solution_limit, [dot14] or when a search
+// limit added by AddSearchMonitor is reached (SearchLimit::Check, polled with
+// the callback; such limits are left out of the final restore).
+// AddAtSolutionCallback callbacks only see the final restored solution. An
+// empty callback removes
+// it (done by ~RoutingModel).
+using FastIlsProgressCallback =
+    std::function<bool(int64_t cost, int64_t iterations, double seconds)>;
+void SetIlsFastProgressCallback(const RoutingModel* model,
+                                FastIlsProgressCallback callback);
+FastIlsProgressCallback GetIlsFastProgressCallback(const RoutingModel* model);
 
 }  // namespace operations_research
 

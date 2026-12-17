@@ -1,0 +1,142 @@
+// Fragment of routing_ils.cc (textual include): MakeFastIlsConfig, RunFastIls
+// (diagnostic ORT_ILS_FAST_CHECK: FastIlsCheck, routing_ils_fast_check*.inc).
+namespace {
+
+FastIlsConfig MakeFastIlsConfig(const RoutingModel& model,
+                                const RoutingSearchParameters& parameters,
+                                uint64_t seed) {
+  FastIlsConfig cfg;
+  const IteratedLocalSearchParameters& ils =
+      parameters.iterated_local_search_parameters();
+  for (const RuinStrategy& ruin :
+       ils.ruin_recreate_parameters().ruin_strategies()) {
+    if (!ruin.has_sisr()) continue;
+    const SISRRuinStrategy& sisr = ruin.sisr();
+    if (sisr.avg_num_removed_visits() > 0) {
+      cfg.avg_removed = sisr.avg_num_removed_visits();
+    }
+    if (sisr.max_removed_sequence_size() > 0) {
+      cfg.max_string = sisr.max_removed_sequence_size();
+    }
+    if (sisr.has_bypass_factor()) cfg.split_depth = sisr.bypass_factor();
+    break;
+  }
+  const AcceptanceStrategy& acceptance =
+      ils.reference_solution_acceptance_strategy();
+  if (acceptance.has_simulated_annealing() &&
+      !acceptance.simulated_annealing().automatic_temperatures()) {
+    cfg.t0 = acceptance.simulated_annealing().initial_temperature();
+    cfg.tf = acceptance.simulated_annealing().final_temperature();
+  } else {
+    SimulatedAnnealingAcceptanceStrategy sa;
+    if (acceptance.has_simulated_annealing()) {
+      sa = acceptance.simulated_annealing();
+    }
+    sa.set_automatic_temperatures(true);
+    std::mt19937 rnd(static_cast<uint32_t>(seed));
+    const auto [t0, tf] = GetSimulatedAnnealingTemperatures(model, sa, &rnd);
+    cfg.t0 = t0;
+    cfg.tf = tf;
+  }
+  if (const char* env = std::getenv("ORT_ILS_FAST_NEIGHBORS")) {
+    cfg.insert_neighbors = std::atoi(env);
+  }
+  if (!(cfg.t0 > 0)) cfg.t0 = 1.0;
+  if (!(cfg.tf > 0) || cfg.tf > cfg.t0) cfg.tf = cfg.t0 * 1e-3;
+  return cfg;
+}
+
+}  // namespace
+
+FastIlsResult RunFastIls(
+    const RoutingModel& model,
+    const std::vector<std::vector<int64_t>>& initial_routes,
+    const RoutingSearchParameters& parameters, uint64_t seed,
+    absl::Duration time_limit,
+    const std::function<bool(int64_t, int64_t)>& poll,
+    const FastIlsVerify& verify) {
+  FastIlsResult result;
+  result.routes = initial_routes;
+  result.routes.resize(model.vehicles());
+  const FastIlsData data = BuildFastIlsData(model);
+  if (!data.valid) {
+    LOG(WARNING) << "RunFastIls: unsupported model data";
+    return result;
+  }
+  const FastIlsConfig cfg = MakeFastIlsConfig(model, parameters, seed);
+  std::vector<std::vector<int>> routes(data.num_vehicles);
+  for (int v = 0; v < data.num_vehicles && v < initial_routes.size(); ++v) {
+    for (const int64_t index : initial_routes[v]) {
+      if (index < 0 || index >= static_cast<int64_t>(data.index_to_local.size()) ||
+          data.index_to_local[index] < 0) {
+        LOG(WARNING) << "RunFastIls: unexpected index " << index;
+        return result;
+      }
+      routes[v].push_back(data.index_to_local[index]);
+    }
+  }
+  FastSisrSearch search(data, cfg, seed);
+  if (!search.Init(routes)) {
+    LOG(WARNING) << "RunFastIls: cannot complete the initial routes";
+    return result;
+  }
+  VLOG(1) << "RunFastIls: m=" << data.m << " T0=" << cfg.t0
+          << " Tf=" << cfg.tf << " cbar=" << cfg.avg_removed
+          << " Lmax=" << cfg.max_string << " initial=" << search.best_cost();
+  const auto to_model = [&data](const std::vector<std::vector<int>>& seq,
+                                std::vector<std::vector<int64_t>>* out) {
+    for (int v = 0; v < data.num_vehicles; ++v) {
+      (*out)[v].clear();
+      for (const int c : seq[v]) (*out)[v].push_back(data.local_to_index[c]);
+    }
+  };
+  // [dot13] The poll sees model costs (offset included). [dot14] Restore
+  // checks (safety net, outside the search loop): see routing_ils.h.
+  const absl::Time start = absl::Now();
+  const bool unlimited = time_limit == absl::InfiniteDuration();
+  const absl::Duration first_min =
+      std::max(absl::Milliseconds(30), unlimited ? absl::ZeroDuration()
+                                                 : time_limit * 0.03);
+  const absl::Duration first_max =
+      std::max(first_min, unlimited ? absl::Seconds(1) : time_limit * 0.1);
+  const absl::Duration second = unlimited ? absl::Seconds(30) : time_limit * 0.5;
+  const int64_t initial_cost = search.best_cost();
+  int checks = 0;
+  int64_t verified_cost = -1;
+  std::vector<std::vector<int64_t>> check_routes(data.num_vehicles);
+  std::function<bool(int64_t, int64_t)> model_poll;
+  if (poll || verify) {
+    model_poll = [&](int64_t cost, int64_t iterations) {
+      if (poll && !poll(CapAdd(cost, data.cost_offset), iterations)) {
+        return false;
+      }
+      if (!verify || checks >= 2) return true;
+      const absl::Duration t = absl::Now() - start;
+      if (checks == 0 ? t < first_min || (cost >= initial_cost && t < first_max)
+                      : t < second) {
+        return true;
+      }
+      ++checks;
+      if (cost == verified_cost) return true;
+      to_model(search.best_routes(), &check_routes);
+      const int ok = verify(check_routes, CapAdd(cost, data.cost_offset));
+      if (ok == 0) {
+        result.verify_failed = true;
+        return false;
+      }
+      if (ok > 0) {
+        result.verified_routes = check_routes;
+        verified_cost = cost;
+      }
+      return true;
+    };
+  }
+  search.Run(time_limit, model_poll);
+  result.cost = CapAdd(search.best_cost(), data.cost_offset);
+  result.iterations = search.iterations();
+  to_model(search.best_routes(), &result.routes);
+  if (std::getenv("ORT_ILS_FAST_CHECK") != nullptr) {
+    FastIlsCheck(model, data, result);
+  }
+  return result;
+}

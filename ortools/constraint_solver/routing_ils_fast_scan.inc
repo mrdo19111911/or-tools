@@ -1,0 +1,250 @@
+// Fragment of class FastSisrSearch (routing_ils_fast_search.inc): RecreateScan
+// (pieces: ScanFresh, ScanCompact, ScanRoutes, ScanApply in
+// routing_ils_fast_scan_*.inc, forced inline).
+  // Greedy insertion with blinks over all positions of the routes with
+  // enough room. Returns false if a customer cannot be inserted anywhere.
+  // kHetero: per-vehicle cost matrices and route length limits.
+  // kTw (implies kHetero): time windows.
+  // kExt: optional visits (left out when cheaper), allowed vehicles and a
+  // limit on the number of non-empty routes.
+  // [patch pd] kPd (implies kHetero and kExt): pickup & delivery pairs are
+  // inserted as a unit (InsertPair, when meeting the pickup), other visits
+  // check the running load position by position.
+  // [patch soft] kTc (implies kTw): time costs, see TimeCostOf.
+  // [patch brk] kBrk (implies kTw; [dot12] with kTc): driver breaks; the O(1)
+  // window check (without breaks) filters, then the exact check
+  // (BreakInsertOk, BreakFits) runs for the candidates beating the best one.
+  // [patch bal] kGs (implies kHetero; [dot12] with kTc or kBrk): global span;
+  // an insertion costs coefficient x the length it adds beyond the longest
+  // route of the partial solution (gmax_), computed only for the routes that
+  // can reach it (glen_ + gub_ > gmax_).
+  template <bool kHetero, bool kTw, bool kExt, bool kPd = false,
+            bool kTc = false, bool kBrk = false, bool kGs = false>
+  bool RecreateScan() {
+    static_assert(!kGs || kHetero);
+    const uint64_t p0 = Tsc();
+    for (const int c : removed_) PrefetchRow(c);
+    SortRemoved();
+    prof_sort_ += Tsc() - p0;
+    const int n = d_.m + 1;
+    const size_t nn = static_cast<size_t>(n) * n;
+    const int64_t* lm = d_.len.data();
+    for (const int c : removed_) {
+      // [patch pd] Running load of the route at hand (see RebuildLoads):
+      // position i is feasible iff sm[i] <= room_run.
+      const int64_t* sm = nullptr;
+      int64_t room_run = 0;
+      int64_t dem_run = 0;
+      if constexpr (kPd) {
+        if (d_.pd_role[c] == 2) continue;  // inserted with its pickup
+        if (d_.pd_role[c] == 1) {
+          const bool inserted =
+              pol_ ? InsertPair<kTw, kTc, kBrk, kGs, true>(c)  // [patch lifo]
+                   : InsertPair<kTw, kTc, kBrk, kGs>(c);
+          if (!inserted) {
+            // [patch pdo] An optional pair is left out whole.
+            if (!pdo_ || d_.penalty[c] < 0) return false;
+            dropped_now_.push_back(c);
+            dropped_now_.push_back(d_.sibling[c]);
+          }
+          continue;
+        }
+        if (run_) dem_run = d_.demand[static_cast<size_t>(c) * d_.num_dims + d_.run_dim];
+      }
+      auto select_run = [&](int v) ORT_FAST_LAMBDA_INLINE {
+        if constexpr (kPd) {
+          if (run_) {
+            sm = smax_[v].data();
+            room_run = d_.capacity[v * d_.num_dims + d_.run_dim] - dem_run;
+          }
+        }
+      };
+      auto run_ok = [&](int i) ORT_FAST_LAMBDA_INLINE -> bool {
+        if constexpr (kPd) return sm == nullptr || sm[i] <= room_run;
+        return true;
+      };
+      int64_t best = kFastIlsInfinity;
+      int best_v = -1;
+      int best_pos = -1;
+      bool best_fresh = false;
+      ++stamp_;
+      const int64_t* row_c = &d_.dist[static_cast<size_t>(c) * n];
+      const int64_t* col_c =
+          symmetric_ ? row_c : &dist_t_[static_cast<size_t>(c) * n];
+      // Lengths of the arcs leaving (lrow) and entering (lcol) c.
+      const int64_t* lrow = nullptr;
+      const int64_t* lcol = nullptr;
+      // [patch md] lrow/lcol/lmv (and trow/tcol) are those of the length
+      // (time) class of the route at hand; class 0 unless multi_len_
+      // (multi_time_).
+      const int64_t* lmv = lm;
+      if constexpr (kHetero) {
+        for (int cc = 0; cc < d_.num_cost_classes; ++cc) {
+          rowp_[cc] = d_.dist.data() + nn * cc + static_cast<size_t>(c) * n;
+          colp_[cc] = dist_t_.data() + nn * cc + static_cast<size_t>(c) * n;
+        }
+        if (d_.has_limit) {
+          for (int lc = 0; lc < d_.num_len_classes; ++lc) {
+            lrowp_[lc] = lm + nn * lc + static_cast<size_t>(c) * n;
+            lcolp_[lc] = len_t_.data() + nn * lc + static_cast<size_t>(c) * n;
+          }
+          lrow = lrowp_[0];
+          lcol = lcolp_[0];
+        }
+      }
+      // [patch bal] Global span lengths leaving (grow) / entering (gcol) c
+      // for the route at hand (select_gs); gs_on when the route can become
+      // the longest one, gbase = its length - the longest one.
+      const int64_t* grow = nullptr;
+      const int64_t* gcol = nullptr;
+      const int64_t* gmv = nullptr;
+      bool gs_on = false;
+      int64_t gbase = 0;
+      if constexpr (kGs) {
+        for (int gc = 0; gc < d_.num_gs_classes; ++gc) {
+          growp_[gc] = d_.gs.data() + nn * gc + static_cast<size_t>(c) * n;
+          gcolp_[gc] = gs_t_.data() + nn * gc + static_cast<size_t>(c) * n;
+        }
+      }
+      auto select_gs = [&](int v) ORT_FAST_LAMBDA_INLINE {
+        if constexpr (kGs) {
+          const int gc = d_.gs_class[v];
+          grow = growp_[gc];
+          gcol = gcolp_[gc];
+          gmv = d_.gs.data() + nn * gc;
+          gbase = glen_[v] - gmax_;
+          gs_on = gbase + gub_[c] > 0;
+        }
+      };
+      // Span cost of inserting c between prev and next (0 unless gs_on).
+      auto gs_extra = [&](int prev, int next)
+          ORT_FAST_LAMBDA_INLINE -> int64_t {
+        if constexpr (kGs) {
+          if (gs_on) {
+            return GsExtra(gbase,
+                           gcol[prev] + grow[next] - gmv[prev * n + next]);
+          }
+        }
+        return 0;
+      };
+      // For a candidate whose arc delta beats `bound`: adds its span cost
+      // (lazily, it is >= 0) and tells whether it still beats `bound`.
+      auto gs_beats = [&](int64_t* delta, int64_t bound, int prev,
+                          int next) ORT_FAST_LAMBDA_INLINE -> bool {
+        if constexpr (kGs) {
+          if (gs_on) {
+            *delta += gs_extra(prev, next);
+            return *delta < bound;
+          }
+        }
+        return true;
+      };
+      // Times leaving (trow) and entering (tcol) c, window of c.
+      const int64_t* trow = nullptr;
+      const int64_t* tcol = nullptr;
+      int64_t open_c = 0;
+      int64_t close_c = 0;
+      if constexpr (kTw) {
+        for (int tc = 0; tc < d_.num_time_classes; ++tc) {
+          trowp_[tc] = d_.tt.data() + nn * tc + static_cast<size_t>(c) * n;
+          tcolp_[tc] = tt_t_.data() + nn * tc + static_cast<size_t>(c) * n;
+        }
+        trow = trowp_[0];
+        tcol = tcolp_[0];
+        open_c = d_.open[c];
+        close_c = d_.close[c];
+      }
+      // [patch md] Selects the length / time rows of vehicle v.
+      auto select_classes = [&](int v) ORT_FAST_LAMBDA_INLINE {
+        if constexpr (kHetero) {
+          if (multi_len_) {
+            const int lc = d_.len_class[v];
+            lrow = lrowp_[lc];
+            lcol = lcolp_[lc];
+            lmv = lm + nn * lc;
+          }
+        }
+        if constexpr (kTw) {
+          if (multi_time_) {
+            const int tc = d_.time_class[v];
+            trow = trowp_[tc];
+            tcol = tcolp_[tc];
+          }
+        }
+        select_gs(v);  // [patch bal]
+      };
+      // [patch] kExt: classes allowed for c; no new route at the limit.
+      uint64_t cmask = ~uint64_t{0};
+      bool can_open = true;
+      if constexpr (kExt) {
+        cmask = d_.class_mask[c];
+        can_open = used_ < max_routes_;
+      }
+      // [dot13] A visit whose same-vehicle group is partly routed goes to
+      // that route only (no new route, no upgrade).
+      int forced = -1;  // -2: first member of its group
+      if constexpr (kExt) {
+        if (!d_.grp.empty() && d_.grp[c] != 0) [[unlikely]] {
+          forced = GroupRoute(c);
+          if (forced >= 0) can_open = false;
+          if (forced < 0) {
+            forced = -2;
+            cmask &= GroupClassMask(c);
+          }
+        }
+      }
+      ScanFresh<kHetero, kTw, kExt, kTc, kBrk>(
+          c, cmask, can_open, row_c, col_c, lrow, lcol, trow, tcol, open_c,
+          close_c, select_classes, gs_extra, best, best_v, best_pos,
+          best_fresh);
+      int nfit = ScanCompact<kExt>(c, cmask);
+      if (forced != -1) [[unlikely]] nfit = KeepForced(c, forced, nfit);
+      bool gaps = false;  // [dot12] window of c with gaps (cold copy)
+      if constexpr (kTw) gaps = d_.Gaps(c);
+      if (gaps) [[unlikely]] {
+        if constexpr (kTw) {
+          ScanRoutesGaps<kHetero, kTw, kTc, kBrk, kGs>(
+              c, n, nfit, can_open, row_c, col_c, open_c, close_c, lrow, lcol,
+              lmv, trow, tcol, gs_on, select_classes, select_run, run_ok,
+              gs_extra, gs_beats, best, best_v, best_pos, best_fresh);
+        }
+      } else {
+        ScanRoutes<kHetero, kTw, kTc, kBrk, kGs, false>(
+            c, n, nfit, can_open, row_c, col_c, open_c, close_c, lrow, lcol,
+            lmv, trow, tcol, gs_on, select_classes, select_run, run_ok,
+            gs_extra, gs_beats, best, best_v, best_pos, best_fresh);
+      }
+      int up_w = -1;
+      if constexpr (kHetero) {
+        if (num_classes_ > 1 && forced == -1) {
+          FindUpgradeInsertion<kTw, kPd, kTc, kBrk, kGs>(c, &best, &best_v,
+                                                         &best_pos, &up_w);
+        }
+      }
+      if constexpr (kExt) {
+        // [patch] Leave an optional visit out when it is cheaper.
+        const int64_t pc = d_.penalty[c];
+        if (pc >= 0 && (best_v < 0 || best > pc)) {
+          dropped_now_.push_back(c);
+          continue;
+        }
+      }
+      if (up_w >= 0) {
+        MoveRouteToEmpty(best_v, up_w);
+        best_v = up_w;
+        best_fresh = false;
+      }
+      if (best_v < 0) return false;
+      Touch(best_v);
+      if constexpr (kExt) {
+        used_ += seq_[best_v].empty();
+        if (d_.has_allowed) rmask_[best_v] &= d_.class_mask[c];
+        if (inc_) imask_[best_v] |= d_.ibit[c];  // [patch inc]
+      }
+      ScanApply<kHetero, kTw, kPd, kBrk, kGs>(c, n, best_v, best_pos,
+                                             best_fresh, row_c, col_c, lrow,
+                                             lcol, lmv, grow, gcol, gmv,
+                                             select_classes, select_gs);
+    }
+    return true;
+  }

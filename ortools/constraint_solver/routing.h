@@ -1464,6 +1464,28 @@ class OR_DLL RoutingModel {
   /// approach.
   const operations_research::Assignment* SolveWithIteratedLocalSearch(
       const RoutingSearchParameters& search_parameters);
+  /// [patch] Same as above, but starts the ILS trajectory from 'assignment'
+  /// (warm start) instead of building a first solution. If 'assignment' is
+  /// null behaves like SolveWithIteratedLocalSearch.
+  const operations_research::Assignment*
+  SolveFromAssignmentWithIteratedLocalSearch(
+      const operations_research::Assignment* assignment,
+      const RoutingSearchParameters& search_parameters);
+  /// [patch] Seed of the ILS random generator (default 0) and number of ILS
+  /// iterations performed by the last ILS solve.
+  void SetIlsRandomSeed(uint64_t seed) { ils_random_seed_ = seed; }
+  int64_t ils_iterations() const { return ils_iterations_; }
+  uint64_t ils_random_seed_ = 0;
+  int64_t ils_iterations_ = 0;
+  /// [patch] When enabled and the model is a simple capacitated VRP (see
+  /// FastIlsIsApplicable in routing_ils.h), the ILS runs an array-based SISR
+  /// ruin & recreate + simulated annealing loop instead of the CP-based loop.
+  /// [patch pd] With pickup & delivery pairs the fast path always serves a
+  /// pair on one route, pickup before delivery (it cannot see hand-added CP
+  /// constraints such as VehicleVar(p) == VehicleVar(d) or
+  /// CumulVar(p) <= CumulVar(d); this convention satisfies them).
+  void SetIlsFastPath(bool enabled) { ils_fast_path_ = enabled; }
+  bool ils_fast_path_ = false;
   /// Given a "source_model" and its "source_assignment", resets
   /// "target_assignment" with the IntVar variables (nexts_, and vehicle_vars_
   /// if costs aren't homogeneous across vehicles) of "this" model, with the

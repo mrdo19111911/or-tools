@@ -1,0 +1,59 @@
+// Fragment of routing_ils.cc (textual include): FastIlsConfig and class
+// FastSisrSearch (no RoutingModel; also used by ort_cpp/bench). The class
+// body is split into routing_ils_fast_*.inc fragments, included in order.
+namespace {
+
+// Forced inlining of the pieces of the long hot functions (RecreateScan)
+// and of the lambdas they share: the generated code is that of a single
+// function, as before the split.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define ORT_FAST_INLINE __forceinline
+#if _MSVC_LANG >= 202002L
+#define ORT_FAST_LAMBDA_INLINE [[msvc::forceinline]]
+#else
+#define ORT_FAST_LAMBDA_INLINE
+#endif
+#else
+#define ORT_FAST_INLINE inline __attribute__((always_inline))
+#define ORT_FAST_LAMBDA_INLINE __attribute__((always_inline))
+#endif
+
+struct FastIlsConfig {
+  double avg_removed = 10;
+  double max_string = 10;
+  double split_rate = 0.5;
+  double split_depth = 0.01;
+  double blink_rate = 0.01;
+  double t0 = 100;
+  double tf = 1;
+  // If > 0, a removed customer is only inserted next to one of its this many
+  // nearest neighbors (or in an empty route); 0 scans all positions.
+  int insert_neighbors = 0;
+};
+
+class FastSisrSearch {
+ public:
+#include "ortools/constraint_solver/routing_ils_fast_ctor.inc"
+#include "ortools/constraint_solver/routing_ils_fast_init.inc"
+#include "ortools/constraint_solver/routing_ils_fast_times.inc"
+#include "ortools/constraint_solver/routing_ils_fast_bd_search.inc"
+#include "ortools/constraint_solver/routing_ils_fast_timecost.inc"
+#include "ortools/constraint_solver/routing_ils_fast_span.inc"
+#include "ortools/constraint_solver/routing_ils_fast_group_search.inc"
+#include "ortools/constraint_solver/routing_ils_fast_loads.inc"
+#include "ortools/constraint_solver/routing_ils_fast_ruin.inc"
+#include "ortools/constraint_solver/routing_ils_fast_recreate.inc"
+#include "ortools/constraint_solver/routing_ils_fast_vtype.inc"
+#include "ortools/constraint_solver/routing_ils_fast_upgrade.inc"
+#include "ortools/constraint_solver/routing_ils_fast_pair.inc"
+#include "ortools/constraint_solver/routing_ils_fast_pair_eval.inc"
+#include "ortools/constraint_solver/routing_ils_fast_scan.inc"
+#include "ortools/constraint_solver/routing_ils_fast_scan_routes.inc"
+#include "ortools/constraint_solver/routing_ils_fast_scan_apply.inc"
+#include "ortools/constraint_solver/routing_ils_fast_lock_search.inc"
+#include "ortools/constraint_solver/routing_ils_fast_members.inc"
+};
+#undef ORT_FAST_INLINE
+#undef ORT_FAST_LAMBDA_INLINE
+
+}  // namespace

@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -612,6 +613,7 @@ void RoutingModel::Initialize() {
 }
 
 RoutingModel::~RoutingModel() {
+  SetIlsFastProgressCallback(this, nullptr);  // [dot13]
   gtl::STLDeleteElements(&dimensions_);
 
   // State dependent transit callbacks.
@@ -2398,6 +2400,16 @@ class RoutingModelInspector : public ModelVisitor {
   void EndVisitConstraint(const std::string& type_name,
                           const Constraint* const /*constraint*/) override {
     gtl::FindWithDefault(constraint_inspectors_, type_name, []() {})();
+    // [dot14] Fix of an OR-Tools bug: the arguments were only reset by the
+    // inspected constraint types, so those of another constraint (e.g. the
+    // left and right of VehicleVar(a) != VehicleVar(b)) leaked into the next
+    // inspected one (a following equality then grouped a and b as if they
+    // had to share a vehicle). Arguments are per constraint: reset them all.
+    expr_ = nullptr;
+    left_ = nullptr;
+    right_ = nullptr;
+    starts_argument_.clear();
+    ends_argument_.clear();
   }
   void VisitIntegerExpressionArgument(const std::string& type_name,
                                       IntExpr* const expr) override {
@@ -3548,7 +3560,14 @@ const Assignment* RoutingModel::SolveFromAssignmentsWithParameters(
 
 const Assignment* RoutingModel::SolveWithIteratedLocalSearch(
     const RoutingSearchParameters& parameters) {
+  return SolveFromAssignmentWithIteratedLocalSearch(nullptr, parameters);
+}
+
+const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
+    const Assignment* initial_assignment,
+    const RoutingSearchParameters& parameters) {
   DCHECK(parameters.use_iterated_local_search());
+  ils_iterations_ = 0;
 
   if (nodes() == 0) {
     return nullptr;
@@ -3561,13 +3580,236 @@ const Assignment* RoutingModel::SolveWithIteratedLocalSearch(
     return nullptr;
   }
 
-  // Build an initial solution.
-  solver_->Solve(solve_db_, monitors_);
+  // Build an initial solution, or [patch] restore the given one.
+  if (initial_assignment != nullptr) {
+    assignment_->CopyIntersection(initial_assignment);
+    // [patch soft] Stop at the first solution: with cumul costs (span costs,
+    // soft bounds) the refutations of the finalizer would otherwise search
+    // for "better" cumuls until the time limit (the first solution already
+    // has the cumuls of the dimension optimizers). Without such costs the
+    // objective is fixed by the routes and nothing changes. Only done when
+    // the fast path follows (the CP-based loop below is left as it was: with
+    // such costs its perturbations can reach a solution with an unbound
+    // cost variable once it gets time to run).
+    if (ils_fast_path_ && FastIlsIsApplicable(*this)) {
+      RegularLimit* const limit = GetOrCreateLimit();
+      const absl::Duration limit_time = limit->duration_limit();
+      const int64_t limit_branches = limit->branches();
+      const int64_t limit_failures = limit->failures();
+      const int64_t limit_solutions = limit->solutions();
+      limit->UpdateLimits(limit_time, limit_branches, limit_failures, 1);
+      solver_->Solve(restore_assignment_, monitors_);
+      limit->UpdateLimits(limit_time, limit_branches, limit_failures,
+                          limit_solutions);
+    } else {
+      solver_->Solve(restore_assignment_, monitors_);
+    }
+  } else {
+    solver_->Solve(solve_db_, monitors_);
+  }
   int64_t explored_solutions = solver_->solutions();
 
   Assignment* best_solution = collect_assignments_->last_solution_or_null();
   if (!best_solution) {
     return nullptr;
+  }
+
+  // [patch] Fast path: array-based SISR + simulated annealing, then a single
+  // CP restore of the best routes.
+  if (ils_fast_path_ && explored_solutions < parameters.solution_limit() &&
+      FastIlsIsApplicable(*this)) {
+    Assignment* const initial_solution = solver_->MakeAssignment(best_solution);
+    std::vector<std::vector<int64_t>> initial_routes;
+    AssignmentToRoutes(*initial_solution, &initial_routes);
+    const absl::Duration elapsed =
+        absl::Milliseconds(solver_->wall_time() - start_time_ms);
+    const absl::Duration time_left = GetTimeLimit(parameters) - elapsed;
+    const absl::Duration buffer =
+        std::min(absl::Milliseconds(100), time_left * 0.02);
+    // [dot13] Progress callback (better solutions, at most every 200 ms),
+    // stop on CancelSearch(), on the callback returning false, or when the
+    // iterations (one solution each) reach the remaining solution limit.
+    const absl::Time fast_start = absl::Now();
+    absl::Time last_report = fast_start - absl::Seconds(1);
+    int64_t reported_cost = std::numeric_limits<int64_t>::max();
+    bool stopped_by_callback = false;
+    const int64_t solutions_left =
+        parameters.solution_limit() - explored_solutions;
+    const FastIlsProgressCallback progress = GetIlsFastProgressCallback(this);
+    // [dot14] User monitors (added by AddSearchMonitor around the model's
+    // own): their search limits are polled with the fast path and left out of
+    // its restores (a reached limit must not make the restore of the best
+    // routes fail); the restore checks also leave out the user's solution
+    // callbacks (only the returned solution is reported).
+    std::vector<SearchLimit*> user_limits;
+    std::vector<SearchMonitor*> restore_monitors, check_monitors;
+    for (int i = 0; i < monitors_.size(); ++i) {
+      SearchMonitor* const m = monitors_[i];
+      const bool user = i < monitors_before_setup_ || i >= monitors_after_setup_;
+      SearchLimit* const lim = user ? dynamic_cast<SearchLimit*>(m) : nullptr;
+      if (lim != nullptr) {
+        user_limits.push_back(lim);
+        continue;
+      }
+      restore_monitors.push_back(m);
+      if (!user || !absl::c_linear_search(at_solution_monitors_, m)) {
+        check_monitors.push_back(m);
+      }
+    }
+    // Restores `routes` (as the final restore; with RoutesToAssignment only
+    // the next variables are set, so the vehicle variables too: with
+    // heterogeneous costs assignment_ holds them, see GetOrCreateAssignment;
+    // unvisited optional indices get vehicle -1). Stops at the first solution
+    // ([patch soft], see the initial restore), whatever the time left.
+    const auto restore_routes =
+        [&](const std::vector<std::vector<int64_t>>& routes,
+            const std::vector<SearchMonitor*>& monitors) -> Assignment* {
+      limit_->UpdateLimits(absl::Seconds(60),
+                           std::numeric_limits<int64_t>::max(),
+                           std::numeric_limits<int64_t>::max(), 1);
+      if (ls_limit_ != nullptr) {
+        ls_limit_->UpdateLimits(absl::Seconds(60),
+                                std::numeric_limits<int64_t>::max(),
+                                std::numeric_limits<int64_t>::max(), 1);
+      }
+      if (status_ == RoutingSearchStatus::ROUTING_INVALID ||
+          !RoutesToAssignment(routes, /*ignore_inactive_indices=*/false,
+                              /*close_routes=*/true, assignment_)) {
+        return nullptr;
+      }
+      std::vector<int> index_vehicle(Size(), -1);
+      for (int v = 0; v < static_cast<int>(routes.size()); ++v) {
+        for (const int64_t index : routes[v]) index_vehicle[index] = v;
+      }
+      for (int64_t index = 0; index < Size(); ++index) {
+        if (IsStart(index)) continue;
+        IntVar* const vehicle_var = VehicleVar(index);
+        if (assignment_->Contains(vehicle_var)) {
+          assignment_->SetValue(vehicle_var, index_vehicle[index]);
+        }
+      }
+      // [dot15] Interbreak rules: break starts of a schedule of the routes
+      // fixed first (see FastIlsBreakHints); without them if that fails.
+      const auto hints = FastIlsBreakHints(*this, routes);
+      if (!hints.empty()) {
+        Assignment* const fixed = solver_->MakeAssignment();
+        for (const auto& [interval, start] : hints) {
+          fixed->Add(interval)->SetStartRange(start, start);
+        }
+        solver_->Solve(
+            solver_->Compose(solver_->MakeRestoreAssignment(assignment_),
+                             solver_->MakeRestoreAssignment(fixed),
+                             CreateSolutionFinalizer(parameters)),
+            monitors);
+        if (collect_assignments_->solution_count() == 1) {
+          return collect_assignments_->solution(0);
+        }
+      }
+      solver_->Solve(restore_assignment_, monitors);
+      if (collect_assignments_->solution_count() != 1) return nullptr;
+      return collect_assignments_->solution(0);
+    };
+    // [dot14] Restore check of the fast path (safety net against constraints
+    // it does not know, e.g. added directly to the solver): 1 accepted with
+    // the same objective, 0 rejected, -1 skipped (search cancelled).
+    const bool why = std::getenv("ORT_ILS_FAST_WHY") != nullptr;
+    const auto verify = [&](const std::vector<std::vector<int64_t>>& routes,
+                            int64_t cost) -> int {
+      if (interrupt_cp_) return -1;
+      const absl::Time check_start = absl::Now();
+      const Assignment* const checked = restore_routes(routes, check_monitors);
+      if (why) {
+        fprintf(stderr, "fastils restore check: %s in %.1f ms\n",
+                checked != nullptr ? "restored" : "failed",
+                absl::ToDoubleMilliseconds(absl::Now() - check_start));
+      }
+      if (checked == nullptr) {
+        if (interrupt_cp_) return -1;
+        if (why) {
+          fprintf(stderr,
+                  "fastils: model has constraints the fast path does not know "
+                  "(restore check failed)\n");
+        }
+        return 0;
+      }
+      if (checked->ObjectiveValue() != cost) {
+        if (why) {
+          fprintf(stderr,
+                  "fastils: CP objective %lld differs from the fast cost %lld "
+                  "(restore check)\n",
+                  static_cast<long long>(checked->ObjectiveValue()),
+                  static_cast<long long>(cost));
+        }
+        return 0;
+      }
+      return 1;
+    };
+    const auto report = [&](int64_t cost, int64_t iterations) {
+      reported_cost = cost;
+      VLOG(1) << "Fast ILS best: " << cost;
+      if (progress &&
+          !progress(
+              cost, iterations,
+              absl::ToDoubleSeconds(absl::Now() - fast_start))) {
+        stopped_by_callback = true;
+      }
+    };
+    const FastIlsResult fast = RunFastIls(
+        *this, initial_routes, parameters, ils_random_seed_,
+        std::max(absl::ZeroDuration(), time_left - buffer),
+        [&](int64_t cost, int64_t iterations) {
+          if (interrupt_cp_ || iterations >= solutions_left) return false;
+          for (SearchLimit* const lim : user_limits) {
+            if (lim->Check()) return false;  // [dot14]
+          }
+          if (cost < reported_cost) {
+            const absl::Time now = absl::Now();
+            if (now - last_report >= absl::Milliseconds(200)) {
+              last_report = now;
+              report(cost, iterations);
+            }
+          }
+          return !stopped_by_callback;
+        },
+        verify);
+    ils_iterations_ = fast.iterations;
+    if (fast.verify_failed) {
+      // [dot14] The model has constraints the fast path does not know: the
+      // CP-based loop below runs with the time left from the initial solution.
+      best_solution = initial_solution;
+      status_ = RoutingSearchStatus::ROUTING_SUCCESS;
+    } else {
+      if (fast.cost < reported_cost && !stopped_by_callback &&
+          absl::Now() - last_report >= absl::Milliseconds(200)) {
+        report(fast.cost, fast.iterations);
+      }
+      // [dot13] After CancelSearch() the restore must still run.
+      const bool interrupted = interrupt_cp_;
+      interrupt_cp_ = false;
+      Assignment* restored = restore_routes(fast.routes, restore_monitors);
+      // [dot14] If it fails, the routes last accepted by a restore check.
+      if (restored == nullptr && !fast.verified_routes.empty()) {
+        LOG(WARNING) << "Fast ILS: restoring the best routes failed (fast cost "
+                     << fast.cost << "); restoring the last checked routes.";
+        restored = restore_routes(fast.verified_routes, restore_monitors);
+      }
+      interrupt_cp_ = interrupted;
+      status_ = restored != nullptr ? RoutingSearchStatus::ROUTING_SUCCESS
+                                    : RoutingSearchStatus::ROUTING_FAIL;
+      if (restored == nullptr ||
+          restored->ObjectiveValue() > initial_solution->ObjectiveValue()) {
+        LOG(WARNING) << "Fast ILS: restoring the best routes failed or got "
+                        "worse (fast cost "
+                     << fast.cost << "); returning the initial solution.";
+        status_ = RoutingSearchStatus::ROUTING_SUCCESS;
+        return initial_solution;
+      }
+      if (restored->ObjectiveValue() != fast.cost) {
+        LOG(WARNING) << "Fast ILS: CP objective " << restored->ObjectiveValue()
+                     << " differs from fast cost " << fast.cost;
+      }
+      return restored;
+    }
   }
 
   // The solution that tracks the search trajectory.
@@ -3578,11 +3820,19 @@ const Assignment* RoutingModel::SolveWithIteratedLocalSearch(
                                           {/*filter_objective=*/false,
                                            /*filter_with_cp_solver=*/false});
 
-  std::mt19937 rnd(/*seed=*/0);
+  std::mt19937 rnd(ils_random_seed_);
 
   DecisionBuilder* perturbation_db = MakePerturbationDecisionBuilder(
       parameters, this, &rnd, last_accepted_solution,
       [this]() { return CheckLimit(time_buffer_); }, filter_manager);
+  // [dot14] Fix of an OR-Tools bug: the perturbation (ruin & recreate) did
+  // not restore the locks (ApplyLocks / ApplyLocksToAllVehicles) like every
+  // other search of the model, so the ILS moved locked visits. A neighbor
+  // breaking them now fails (no neighbor this iteration).
+  if (preassignment_->NumIntVars() > 0) {
+    perturbation_db = solver_->Compose(
+        solver_->MakeRestoreAssignment(preassignment_), perturbation_db);
+  }
 
   // TODO(user): This lambda can probably be refactored into a function as a
   // similar version in used in another place.
@@ -3631,6 +3881,7 @@ const Assignment* RoutingModel::SolveWithIteratedLocalSearch(
 
   while (update_time_limits() &&
          explored_solutions < parameters.solution_limit()) {
+    ++ils_iterations_;
     solver_->Solve(perturbation_db, monitors_);
     explored_solutions += solver_->solutions();
 
