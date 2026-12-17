@@ -40,7 +40,35 @@ struct FastIlsBdLeg {
 struct FastIlsBdWork {
   std::vector<FastIlsBdLab> lab[2];
   std::vector<int> cnt[2];
+  // [dot16] Chain tables of the breaks tb (FastIlsBdTables): for breaks
+  // k..e (m = e - k < kFastIlsBdLegMax) at ((k * M + m) * M + j), j <= m:
+  // ua = -(dur k + j..e), ub = the latest start of break k + j.
+  const void* tb = nullptr;
+  std::vector<int64_t> ua, ub;
 };
+
+// Fills the chain tables of w for br (once per breaks object in a row).
+inline void FastIlsBdTables(const FastIlsBreaks& br, FastIlsBdWork* w) {
+  if (w->tb == &br) return;
+  constexpr int M = kFastIlsBdLegMax;
+  const int J = br.xa.size();
+  w->ua.assign(static_cast<size_t>(J) * M * M, 0);
+  w->ub.assign(static_cast<size_t>(J) * M * M, 0);
+  for (int k = 0; k < J; ++k) {
+    for (int e = k; e < J && e < k + M; ++e) {
+      int64_t* ua = &w->ua[(static_cast<size_t>(k) * M + (e - k)) * M];
+      int64_t* ub = &w->ub[(static_cast<size_t>(k) * M + (e - k)) * M];
+      int64_t ds = 0, bm = 0;
+      for (int i = e; i >= k; --i) {
+        ds += br.xdur[i];
+        bm = i == e ? br.xb[i] : std::min(br.xb[i], bm - br.xdur[i]);
+        ua[i - k] = -ds;
+        ub[i - k] = bm;
+      }
+    }
+  }
+  w->tb = &br;
+}
 
 // Adds the label "y in [ylo, close], cover min(y, h) + r" to the slot.
 inline void FastIlsBdAdd(int64_t ylo, int64_t h, int64_t r, int64_t close,
@@ -79,18 +107,17 @@ inline void FastIlsBdAdd(int64_t ylo, int64_t h, int64_t r, int64_t close,
 
 // Breaks k..e taken in leg g from label l: false if never feasible, else
 // the arrival threshold *ylo and the cover min(y + *al, *be).
+// U_i = min(y + ua[i - k], ub[i - k]) (tables of FastIlsBdTables).
 inline bool FastIlsBdChain(const FastIlsBreaks& br, const FastIlsBdLab& l,
-                           const FastIlsBdLeg& g, int k, int e, int64_t* ylo,
-                           int64_t* al, int64_t* be) {
+                           const FastIlsBdLeg& g, int k, int e,
+                           const FastIlsBdWork& w, int64_t* ylo, int64_t* al,
+                           int64_t* be) {
   if (g.su > l.r) return false;
-  int64_t ua[kFastIlsBdLegMax], ub[kFastIlsBdLegMax];  // U_i = min(y+ua, ub)
-  int64_t ds = 0, bm = 0;
-  for (int i = e; i >= k; --i) {
-    ds += br.xdur[i];
-    bm = i == e ? br.xb[i] : std::min(br.xb[i], bm - br.xdur[i]);
-    ua[i - k] = -ds;
-    ub[i - k] = bm;
-  }
+  constexpr int M = kFastIlsBdLegMax;
+  const size_t at = (static_cast<size_t>(k) * M + (e - k)) * M;
+  const int64_t* ua = w.ua.data() + at;
+  const int64_t* ub = w.ub.data() + at;
+  const int64_t ds = -ua[0];
   // Departure x = min(y + xa, xb); x >= lo.
   const int64_t xa = -ds - std::max(g.t, g.su);
   const int64_t xb = std::min(l.hi, ub[0] - g.su);

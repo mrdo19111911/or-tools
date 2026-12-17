@@ -15,6 +15,7 @@ struct FastIlsBdRun {
   FastIlsBdLab* nxt = nullptr;
   int* ccur = nullptr;
   int* cnxt = nullptr;
+  const FastIlsBdWork* wk = nullptr;
 
   // Latest service start at a node (visit sw) with k breaks decided.
   int64_t Deadline(int k, int64_t close, int64_t sw) const {
@@ -27,6 +28,8 @@ struct FastIlsBdRun {
   void Setup(const FastIlsBreaks& b, int64_t tend, FastIlsBdWork* w) {
     br = &b;
     J = b.xa.size();
+    FastIlsBdTables(b, w);
+    wk = w;
     for (int z = 0; z < 2; ++z) {
       if (static_cast<int>(w->cnt[z].size()) < J + 1) {
         w->lab[z].resize(static_cast<size_t>(J + 1) * C);
@@ -102,7 +105,7 @@ struct FastIlsBdRun {
                      Deadline(k, g.close, g.sw), nxt + k * C, &cnxt[k]);
         for (int e = k; e < J && e < k + kFastIlsBdLegMax; ++e) {
           int64_t ylo, al, be;
-          if (!FastIlsBdChain(*br, l, g, k, e, &ylo, &al, &be)) break;
+          if (!FastIlsBdChain(*br, l, g, k, e, *wk, &ylo, &al, &be)) break;
           if (ylo > g.close) break;
           FastIlsBdAdd(ylo, be - al, al, Deadline(e + 1, g.close, g.sw),
                        nxt + (e + 1) * C, &cnxt[e + 1]);

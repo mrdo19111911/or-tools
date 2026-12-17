@@ -95,7 +95,7 @@
         was_bad ? BreakTimes(seq_[v].data(), seq_[v].size(), v, &bE_[v],
                              &bL_[v], &bR_[v])
                 : BreakInsertUpdate(v, pos);
-    if (!ok || (!was_bad && !BdRoute(v))) tbad_[v] = 1;  // [dot15]
+    if (!ok || (!was_bad && !BdRouteInserted(v, pos))) tbad_[v] = 1;  // [dot15]
   }
   // [patch brk] Updates the break schedule of the feasible route v (vehicle
   // v) after the insertion of the visit seq_[v][pos] (path position pos + 1):

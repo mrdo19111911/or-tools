@@ -466,6 +466,7 @@ cc_library(
         "routing_ils_fast_applicable.inc",
         "routing_ils_fast_arcs.inc",
         "routing_ils_fast_bd_model.inc",
+        "routing_ils_fast_bd_reuse.inc",
         "routing_ils_fast_bd_search.inc",
         "routing_ils_fast_breaks.inc",
         "routing_ils_fast_brk_span.inc",

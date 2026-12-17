@@ -69,6 +69,10 @@
       const FSel& select_classes, const FRun& select_run, const FRunOk& run_ok,
       const FGsExtra& gs_extra, const FGsBeats& gs_beats, int64_t& best,
       int& best_v, int& best_pos, bool& best_fresh) {
+    // [dot16] kBrk: interbreak checks deferred (bdq_, BdResolve); bord: the
+    // candidates queued before the current best (they win ties).
+    size_t bord = 0;
+    if constexpr (kBrk) bdq_.clear();
     for (int f = 0; f < nfit; ++f) {
       const int v = fit_[f];
       const std::vector<int>& s = seq_[v];
@@ -107,6 +111,7 @@
           best_v = v;
           best_pos = 0;
           best_fresh = false;
+          if constexpr (kBrk) bord = bdq_.size();
         }
         continue;
       }
@@ -168,6 +173,7 @@
         }
         // [patch brk] Exact break check after the O(1) one.
         const bool vbrk = kBrk && BrkOf(v) != nullptr;
+        const bool vbd = vbrk && BrkOf(v)->xlim >= 0;  // [dot16]
         int prev = i0 > 0 ? sp[i0 - 1] : 0;
         for (int i = i0; i <= len; ++i) {
           const int next = i < len ? sp[i] : 0;
@@ -178,16 +184,19 @@
               if (ec <= close_c && ec + trow[next] <= ls[i + 1] &&
                   run_ok(i) &&
                   (!limited ||
-                   lcol[prev] + lrow[next] - lmv[prev * n + next] <= room) &&
-                  (!vbrk || (BreakInsertOk(bE_[v], bL_[v], bR_[v], v, i, prev,
-                                           c, next) &&
-                             BdInsOk(s, v, i, c))) &&  // [dot15]
-                  (!vsub || SpanInsertOk(v, i, c, prev, next, tcol[prev],
-                                         trow[next]))) {
-                best = delta;
-                best_v = v;
-                best_pos = i;
-                best_fresh = false;
+                   lcol[prev] + lrow[next] - lmv[prev * n + next] <= room)) {
+                if (vbd) {
+                  bdq_.push_back({delta, static_cast<int>(bdq_.size()), v, i});
+                } else if ((!vbrk || BreakInsertOk(bE_[v], bL_[v], bR_[v], v,
+                                                   i, prev, c, next)) &&
+                           (!vsub || SpanInsertOk(v, i, c, prev, next,
+                                                  tcol[prev], trow[next]))) {
+                  best = delta;
+                  best_v = v;
+                  best_pos = i;
+                  best_fresh = false;
+                  if constexpr (kBrk) bord = bdq_.size();
+                }
               }
             }
           }
@@ -279,5 +288,8 @@
         }
         prev = next;
       }
+    }
+    if constexpr (kBrk) {
+      if (!bdq_.empty()) BdResolve(c, bord, best, best_v, best_pos, best_fresh);
     }
   }

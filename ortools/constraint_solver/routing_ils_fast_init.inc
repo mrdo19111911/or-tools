@@ -14,13 +14,20 @@
     // blink can skip the only feasible insertion of a visit; with gaps too).
     const int attempts = ext_ || brk_ || d_.has_mtw ? 20 : 1;  // [dot12] mtw
     bool ok = false;
-    for (int attempt = 0; attempt < attempts && !ok; ++attempt) {
-      // [patch inc] Every other attempt inserts the visits grouped by type,
-      // most constrained types first (see SortRemoved).
-      type_order_ = inc_ && attempt % 2 == 1;
-      ok = LoadRoutes(routes);
+    // [dot16] Pairs with an interbreak rule: if every attempt fails, a second
+    // round checks the rule for each pair insertion (PairRouteOk).
+    const int rounds = brk_ && d_.has_pd ? 2 : 1;
+    for (int round = 0; round < rounds && !ok; ++round) {
+      bd_pair_ = round == 1;
+      for (int attempt = 0; attempt < attempts && !ok; ++attempt) {
+        // [patch inc] Every other attempt inserts the visits grouped by type,
+        // most constrained types first (see SortRemoved).
+        type_order_ = inc_ && attempt % 2 == 1;
+        ok = LoadRoutes(routes);
+      }
     }
     type_order_ = false;
+    bd_pair_ = false;
     if (!ok || (locks_ && !LocksKept())) return false;
     touched_.clear();
     std::fill(is_touched_.begin(), is_touched_.end(), 0);

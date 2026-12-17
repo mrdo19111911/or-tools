@@ -205,7 +205,7 @@
                               bL_[v].data() + static_cast<size_t>(i + 1) * bk);
           }
         }
-        if (ok && total < best && SpanInsertedOk(v, i, p, i, q)) {  // [dot13]
+        if (ok && total < best && PairRouteOk(v, i, p, i, q)) {  // [dot13], [dot16]
           best = total;
           best_v = v;
           best_i = i;
@@ -284,7 +284,7 @@
             }
           }
         }
-        if (!SpanInsertedOk(v, i, p, j, q)) continue;  // [dot13] (O(len))
+        if (!PairRouteOk(v, i, p, j, q)) continue;  // [dot13], [dot16]
         best = cost;
         best_v = v;
         best_i = i;
