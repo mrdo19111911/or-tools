@@ -1,8 +1,8 @@
 // Fragment of class FastSisrSearch (routing_ils_fast_search.inc): [dot13]
 // route duration limits (d_.has_sub, see FastIlsFinalizeSub).
   //
-  // Shortest duration of a window-feasible route (no gaps, breaks or
-  // lateness: see FastIlsFinalizeSub). With path positions p in [0, P), P =
+  // Shortest duration of a window-feasible route (no breaks: see
+  // FastIlsFinalizeSub; [dot17] routes with gaps: GapSpan). With path positions p in [0, P), P =
   // len + 2 (0: start, P - 1: end), pre_p the time (travel + service) from
   // the start to p, o_p = open_p - pre_p (start: tstart, end: -inf) and c_p =
   // close_p - pre_p (start: sdep, end: tend): leaving at s, service at p
@@ -24,7 +24,12 @@
     const int P = len + 2;
     const int n = d_.m + 1;
     const int64_t* tt = d_.Tt(d_.time_class[w]);
-    ls_out->resize(static_cast<size_t>(6) * P);
+    ls_out->resize(static_cast<size_t>(6) * P + d_.has_mtw);
+    if (d_.has_mtw) [[unlikely]] {  // [dot17] gaps: flag ls[6P], exact span
+      const bool gap = RouteHasGap(s, len);
+      (*ls_out)[6 * P] = gap;
+      if (gap) return GapSpan(s, len, w) <= d_.sub[w];
+    }
     int64_t* pre = ls_out->data() + P;
     int64_t* pmo = pre + P;
     int64_t* smo = pmo + P;
@@ -69,6 +74,9 @@
                                   int64_t t_in, int64_t t_out) const {
     const int P = seq_[v].size() + 2;
     const int64_t* t = ls_[v].data();
+    if (d_.has_mtw && (t[6 * P] != 0 || d_.Gaps(c))) {  // [dot17] O(len)
+      return SpanInsertedOk(v, i, c);
+    }
     const int64_t* tt = d_.Tt(d_.time_class[v]);
     const int64_t dl = t_in + t_out - tt[prev * (d_.m + 1) + next];
     const int64_t pc = t[P + i] + t_in;
@@ -82,6 +90,7 @@
   // shortest duration <= sub[w].
   ORT_FAST_COLD bool SpanFits(const int* s, int len, int w) const {
     if (!SubOn(w)) return true;
+    if (d_.has_mtw && RouteHasGap(s, len)) return GapSpan(s, len, w) <= d_.sub[w];
     const int n = d_.m + 1;
     const int64_t* tt = d_.Tt(d_.time_class[w]);
     int64_t pre = 0;
@@ -100,7 +109,7 @@
   }
   // O(len): SpanFits of route v (served by v) with c inserted at gap i, and
   // c2 at gap j >= i too if c2 > 0 (pairs).
-  bool SpanInsertedOk(int v, int i, int c, int j = 0, int c2 = 0) {
+  bool SpanInsertedOk(int v, int i, int c, int j = 0, int c2 = 0) const {
     if (!SubOn(v)) return true;
     const std::vector<int>& s = seq_[v];
     sub_seq_.clear();
@@ -115,4 +124,4 @@
     }
     return SpanFits(sub_seq_.data(), sub_seq_.size(), v);
   }
-  std::vector<int> sub_seq_;  // scratch of SpanInsertedOk
+  mutable std::vector<int> sub_seq_;  // scratch of SpanInsertedOk

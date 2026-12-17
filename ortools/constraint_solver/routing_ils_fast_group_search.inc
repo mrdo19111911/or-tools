@@ -3,7 +3,10 @@
 // one route: the ruin removes it whole (RemoveGroupMates), the recreate puts
 // a visit whose group is partly routed on that route only (GroupRoute,
 // KeepForced in RecreateScan; a failure rejects the move). Whole-route moves
-// (vehicle type changes, upgrades) keep groups together.
+// (vehicle type changes, upgrades) keep groups together. [dot17] A group of
+// optional members is served or left out whole: the ruin pulls it back
+// whole (PullGroupMates), its first member decides (penalty: GroupPenalty),
+// the others follow (grp_drop_); a group with a locked member stays served.
   // Route of the routed members of the group of c (-1 if none).
   int GroupRoute(int c) const {
     const int g = d_.grp[c] - 1;
@@ -108,7 +111,7 @@
     int out = 0;
     for (const int c : s) {
       bool cut = false;
-      if (d_.grp[c] != 0) {
+      if (d_.grp[c] != 0 && !(locks_ && lkc_[c])) {  // [dot17] locked kept
         const int g = d_.grp[c] - 1;
         for (int k = d_.grp_first[g]; k < d_.grp_first[g + 1] && !cut; ++k) {
           cut = route_of_[d_.grp_mem[k]] < 0;
@@ -122,3 +125,29 @@
     }
     s.resize(out);
   }
+  // [dot17] Penalty of leaving the group of c out (-1: mandatory).
+  int64_t GroupPenalty(int c) const {
+    const int g = d_.grp[c] - 1;
+    int64_t pen = 0;
+    for (int k = d_.grp_first[g]; k < d_.grp_first[g + 1]; ++k) {
+      const int64_t q = d_.penalty[d_.grp_mem[k]];
+      if (q < 0) return -1;
+      pen += q;
+    }
+    return pen;
+  }
+  // [dot17] The ruin pulls the left-out visit c: its left-out mates too.
+  ORT_FAST_COLD void PullGroupMates(int c) {
+    const int g = d_.grp[c] - 1;
+    for (int k = d_.grp_first[g]; k < d_.grp_first[g + 1]; ++k) {
+      const int e = d_.grp_mem[k];
+      if (unserved_flag_[e] == 1 && pull_stamp_[e] != ruin_stamp_) {
+        pull_stamp_[e] = ruin_stamp_;
+        pulled_.push_back(e);
+        removed_.push_back(e);
+      }
+    }
+  }
+  std::vector<int64_t> grp_drop_;  // [dot17] rc_stamp_ of the groups left out
+  int64_t rc_stamp_ = 0;           // [dot17] recreate number
+  bool grp_init_drop_ = false;  // [dot17] Init retry: new optional groups out

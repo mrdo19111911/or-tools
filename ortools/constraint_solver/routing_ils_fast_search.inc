@@ -38,6 +38,7 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_times.inc"
 #include "ortools/constraint_solver/routing_ils_fast_bd_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_timecost.inc"
+#include "ortools/constraint_solver/routing_ils_fast_gapsched.inc"  // [dot17]
 #include "ortools/constraint_solver/routing_ils_fast_span.inc"
 #include "ortools/constraint_solver/routing_ils_fast_group_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_loads.inc"

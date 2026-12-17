@@ -6,7 +6,8 @@ namespace {
 // Routes of `result` whose time dimension span (end cumul - start cumul)
 // cannot be kept <= the vehicle's span upper bound: every departure
 // breakpoint (start min / max, cumul min / max of a visit minus the time
-// to reach it, end max minus the route time) is simulated with the model's
+// to reach it, [dot17] ends of its domain runs, end max minus the route
+// time) is simulated with the model's
 // transits and cumul ranges (earliest schedule from that departure, end
 // raised to its min). Returns the number of routes checked.
 int FastIlsCheckSpans(const RoutingModel& model, const FastIlsDimensions& dims,
@@ -34,9 +35,7 @@ int FastIlsCheckSpans(const RoutingModel& model, const FastIlsDimensions& dims,
     int64_t pre = 0;
     for (size_t k = 1; k + 1 < path.size(); ++k) {
       pre += tr[k - 1];
-      const IntVar* cumul = td->CumulVar(path[k]);
-      cands.push_back(cumul->Min() - pre);
-      cands.push_back(cumul->Max() - pre);
+      FastIlsCheckRunEnds(td->CumulVar(path[k]), pre, &cands);  // [dot17]
     }
     cands.push_back(std::min(cap, ec->Max()) - pre - tr.back());
     int64_t best = -1;
@@ -46,7 +45,7 @@ int FastIlsCheckSpans(const RoutingModel& model, const FastIlsDimensions& dims,
       bool ok = true;
       for (size_t k = 1; k + 1 < path.size() && ok; ++k) {
         const IntVar* cumul = td->CumulVar(path[k]);
-        t = std::max(t + tr[k - 1], cumul->Min());
+        t = FastIlsCheckUp(cumul, std::max(t + tr[k - 1], cumul->Min()));
         ok = t <= cumul->Max() && t <= cap;
       }
       t = std::max(t + tr.back(), ec->Min());

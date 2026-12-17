@@ -82,8 +82,8 @@ void FinalizeFastIlsData(FastIlsData* d) {
   if (!d->has_tcost) {
     for (auto* x : {&d->wage, &d->tsmax, &d->soft, &d->late}) x->clear();
   }
-  // [dot12] Multi-interval windows: not with time costs or breaks.
-  d->valid &= !(d->has_mtw && (d->has_tcost || d->has_brk || !d->has_tw));
+  // [dot12] Multi-interval windows: not with breaks ([dot17] time costs ok).
+  d->valid &= !(d->has_mtw && (d->has_brk || !d->has_tw));
   FastIlsFinalizeSub(d);  // [dot13] route duration limits
   if (d->has_brk && d->has_tcost) {  // [dot12] no lateness with breaks
     for (int a = 1; a < n; ++a) d->valid &= d->late[a] == 0;

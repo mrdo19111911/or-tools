@@ -47,12 +47,16 @@ void FastIlsCheckTimeCost(const RoutingModel& model,
     }
     return;
   }
+  // [dot17] Span upper bound: a departure whose duration exceeds it is
+  // infeasible; then end - ub (same end, waiting cut) is tried too.
+  const int64_t ub = td->GetSpanUpperBoundForVehicle(v);
+  int64_t last_end = 0;
   auto eval = [&](int64_t s0, int64_t* out) -> bool {
     int64_t t = s0;
     int64_t late = 0;
     for (size_t k = 0; k + 1 < path.size(); ++k) {
       const IntVar* cumul = td->CumulVar(path[k]);
-      t = std::max(t + tr[k], cumul->Min());
+      t = FastIlsCheckUp(cumul, std::max(t + tr[k], cumul->Min()));  // [dot17]
       if (t > cumul->Max() || t > cap) return false;
       if (td->HasCumulVarSoftUpperBound(path[k])) {
         late += td->GetCumulVarSoftUpperBoundCoefficient(path[k]) *
@@ -65,6 +69,8 @@ void FastIlsCheckTimeCost(const RoutingModel& model,
       return false;
     }
     t = std::max(t, td->CumulVar(model.End(v))->Min());
+    last_end = t;
+    if (ub < cap && t - s0 > ub) return false;
     *out = wage * (t - s0) + late;
     return true;
   };
@@ -76,9 +82,8 @@ void FastIlsCheckTimeCost(const RoutingModel& model,
   for (size_t k = 0; k + 1 < path.size(); ++k) {
     pre += tr[k];
     const IntVar* cumul = td->CumulVar(path[k]);
-    cands.push_back(cumul->Min() - pre);
+    FastIlsCheckRunEnds(cumul, pre, &cands);  // [dot17] gaps
     py_cands.push_back(cumul->Min() - pre);
-    cands.push_back(cumul->Max() - pre);
     if (td->HasCumulVarSoftUpperBound(path[k])) {
       cands.push_back(td->GetCumulVarSoftUpperBound(path[k]) - pre);
       py_cands.push_back(td->GetCumulVarSoftUpperBound(path[k]) - pre);
@@ -91,7 +96,14 @@ void FastIlsCheckTimeCost(const RoutingModel& model,
   for (int pass = 0; pass < 2; ++pass) {
     for (const int64_t s0 : pass == 0 ? cands : py_cands) {
       int64_t x = 0;
-      if (s0 < lo || s0 > hi || !eval(s0, &x)) continue;
+      if (s0 < lo || s0 > hi) continue;
+      last_end = -1;
+      bool ok = eval(s0, &x);
+      if (!ok && last_end >= 0 && ub < cap && last_end - s0 > ub) {
+        const int64_t s1 = last_end - ub;  // [dot17]
+        ok = s1 <= hi && eval(s1, &x);
+      }
+      if (!ok) continue;
       int64_t& b = pass == 0 ? best_tc : py_tc;
       if (b < 0 || x < b) b = x;
     }

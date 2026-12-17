@@ -129,6 +129,9 @@
               removed_.push_back(sib);
             }
           }
+          if (!d_.grp.empty() && d_.grp[c] != 0) [[unlikely]] {
+            PullGroupMates(c);  // [dot17] a left-out group comes back whole
+          }
         }
         continue;
       }

@@ -23,10 +23,12 @@
   TimeCost TimeCostOf(const int* s, int len, int w) {
     TimeCost r;
     if (len == 0) return r;
+    if (d_.has_mtw) [[unlikely]] {  // [dot17] gaps: routing_ils_fast_gapsched.inc
+      if (RouteHasGap(s, len)) return GapTimeCost(s, len, w);
+    }
     const int n = d_.m + 1;
     const int64_t* tt = d_.Tt(d_.time_class[w]);
     const int64_t lo = d_.tstart[w];
-    const int64_t wage = d_.wage[w];
     const int64_t* open = d_.open.data();
     const int64_t* close = d_.close.data();
     const int64_t* soft = d_.soft.data();
@@ -55,53 +57,7 @@
     }
     p += tt[prev * n];
     hi = std::min(hi, d_.tend[w] - p);
-    int64_t x = lo;
-    if (wage > 0) {
-      // q: smallest c_k (< mk) with cumulated late >= wage.
-      int64_t q = mk;
-      int64_t total = 0;
-      int nq = 0;
-      for (int k = 0; k < nb; ++k) {
-        if (bc[k] < mk) {
-          total += bl[k];
-          // Compact the candidates at the front (bs is not needed for them).
-          std::swap(bc[nq], bc[k]);
-          std::swap(bs[nq], bs[k]);
-          std::swap(bl[nq], bl[k]);
-          ++nq;
-        }
-      }
-      if (total >= wage) {
-        // Insertion sort by c of the (few) candidates, then accumulate.
-        for (int a = 1; a < nq; ++a) {
-          const int64_t kc = bc[a], ks = bs[a], kl = bl[a];
-          int b = a - 1;
-          while (b >= 0 && bc[b] > kc) {
-            bc[b + 1] = bc[b];
-            bs[b + 1] = bs[b];
-            bl[b + 1] = bl[b];
-            --b;
-          }
-          bc[b + 1] = kc;
-          bs[b + 1] = ks;
-          bl[b + 1] = kl;
-        }
-        int64_t acc = 0;
-        for (int a = 0; a < nq; ++a) {
-          acc += bl[a];
-          if (acc >= wage) {
-            q = bc[a];
-            break;
-          }
-        }
-      }
-      x = std::min(mk, q);
-    }
-    x = std::min(x, std::max(lo, hi));
-    x = std::max(x, lo);
-    int64_t cost = wage * std::max<int64_t>(0, mk - x);
-    for (int k = 0; k < nb; ++k) cost += bl[k] * (std::max(x, bc[k]) - bs[k]);
-    r.cost = cost;
+    r.cost = DepartureCost(mk, p, lo, hi, bc, bs, bl, nb, w);
     r.wlo = std::max<int64_t>(0, mk - lo);
     return r;
   }

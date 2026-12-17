@@ -28,6 +28,11 @@
     }
     type_order_ = false;
     bd_pair_ = false;
+    if (!ok && !d_.grp.empty()) {  // [dot17] optional groups that cannot fit
+      grp_init_drop_ = true;       // whole (e.g. windows): left out at first
+      ok = LoadRoutes(routes);
+      grp_init_drop_ = false;
+    }
     if (!ok || (locks_ && !LocksKept())) return false;
     touched_.clear();
     std::fill(is_touched_.begin(), is_touched_.end(), 0);

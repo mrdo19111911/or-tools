@@ -170,6 +170,8 @@
   bool Recreate() {
     if (knn_ > 0) return RecreateKnn();
     dropped_now_.clear();
+    ++rc_stamp_;  // [dot17]
+    if (!d_.grp.empty()) grp_drop_.resize(d_.grp_first.size(), 0);
     bool ok;
     if (tc_ && brk_) {
       // [dot12] Time costs (span costs only) with breaks.
@@ -248,6 +250,14 @@
       // Same for time windows.
       for (const int v : touched_) {
         if (tbad_[v]) return false;
+      }
+    }
+    if (run_ && d_.has_half) [[unlikely]] {
+      // [dot17] A free delivery of a locked pickup may come back elsewhere.
+      for (const int v : touched_) {
+        if (MaxRunLoad(v) > d_.capacity[v * d_.num_dims + d_.run_dim]) {
+          return false;
+        }
       }
     }
     if (num_classes_ > 1) ChangeVehicleTypes();

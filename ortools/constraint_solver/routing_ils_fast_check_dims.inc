@@ -15,6 +15,37 @@ struct FastIlsCheckTotals {
   int64_t gs_max = 0;  // [patch bal] longest route (global span dimension)
 };
 
+// [dot17] Smallest value >= t of the domain of var (> Max if none): the
+// start at a visit with gaps.
+int64_t FastIlsCheckUp(const IntVar* var, int64_t t) {
+  if (t <= var->Min()) return var->Min();
+  if (t > var->Max() || var->Contains(t)) return t;
+  std::unique_ptr<IntVarIterator> it(var->MakeDomainIterator(false));
+  for (it->Init(); it->Ok(); it->Next()) {
+    if (it->Value() >= t) return it->Value();
+  }
+  return var->Max() + 1;
+}
+// [dot17] Ends of the runs of consecutive values of the domain of var
+// (Min, Max without gaps), minus pre, appended to out.
+void FastIlsCheckRunEnds(const IntVar* var, int64_t pre,
+                         std::vector<int64_t>* out) {
+  out->push_back(var->Min() - pre);
+  out->push_back(var->Max() - pre);
+  if (var->Size() == static_cast<uint64_t>(var->Max() - var->Min() + 1)) {
+    return;
+  }
+  std::unique_ptr<IntVarIterator> it(var->MakeDomainIterator(false));
+  int64_t last = var->Min();
+  for (it->Init(); it->Ok(); it->Next()) {
+    if (it->Value() > last + 1) {
+      out->push_back(last - pre);
+      out->push_back(it->Value() - pre);
+    }
+    last = it->Value();
+  }
+}
+
 // Dimension totals and schedules of route r of vehicle v (path: r then the
 // end of v) with the model's callbacks, cross-checked with the fast path.
 void FastIlsCheckDims(const RoutingModel& model, const FastIlsData& data,

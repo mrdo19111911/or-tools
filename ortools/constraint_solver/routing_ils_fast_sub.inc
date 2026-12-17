@@ -8,10 +8,15 @@ namespace {
 // upper bound of vehicle v (kFastIlsInfinity: none), sdep[v] its latest
 // departure (start cumul max). A route of v is feasible iff its SHORTEST
 // duration (arrival at the end - departure, the departure as late as
-// possible to cut the waiting) is <= sub[v]. Not with multi-interval
-// windows, breaks or lateness costs (the cheapest schedule of a route could
-// then be longer than its shortest one): the data is then invalid.
+// possible to cut the waiting) is <= sub[v]. Not with breaks: the data is
+// then invalid ([dot17] multi-interval windows: GapSpan). [dot17] Lateness costs: the
+// cheapest departure meeting the limit (TimeCostOf).
 void FastIlsFinalizeSub(FastIlsData* d) {
+  // [dot17] Gaps + lateness costs: refused (model side with its reason,
+  // IsTimeFastIlsDimension; CP's own schedule cost is not exact there).
+  if (d->has_mtw) {
+    for (const int64_t x : d->late) d->valid &= x == 0;
+  }
   if (!d->has_tw) d->has_sub = false;
   if (d->has_sub) {
     d->sub.resize(d->num_vehicles, kFastIlsInfinity);
@@ -29,10 +34,12 @@ void FastIlsFinalizeSub(FastIlsData* d) {
     d->sdep.clear();
     return;
   }
-  d->valid &= !d->has_mtw && !d->has_brk;
-  if (d->has_tcost) {
-    for (const int64_t l : d->late) d->valid &= l == 0;
-  }
+  // [dot17] Lateness: TimeCostOf picks the cheapest departure meeting the
+  // limit (the limit is a lower bound on the departure).
+  d->valid &= !d->has_brk;  // [dot17] gaps: GapSpan
+  // [dot17] Gaps + time cost + span limit: refused (model side, with its
+  // reason: FastIlsSpanUbSupported).
+  d->valid &= !(d->has_mtw && d->has_tcost);
 }
 
 // Same duration limit and latest departure for vehicles v and w.

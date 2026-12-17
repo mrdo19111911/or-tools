@@ -82,6 +82,8 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
       int64_t cap = dim->vehicle_capacities()[v];
       cap = std::min(cap, dim->CumulVar(model.End(v))->Max());
       cap = std::min(cap, dim->GetSpanUpperBoundForVehicle(v));
+      // [dot17] Start demand (AddConstantDimension) paid by every route.
+      cap -= dim->GetUnaryTransitEvaluator(v)(model.Start(v));
       d.capacity[v * d.num_dims + k] = cap;
       max_cap = std::max(max_cap, cap);
     }

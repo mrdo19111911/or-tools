@@ -486,6 +486,7 @@ cc_library(
         "routing_ils_fast_dims.inc",
         "routing_ils_fast_mtw.inc",
         "routing_ils_fast_finalize.inc",
+        "routing_ils_fast_gapsched.inc",
         "routing_ils_fast_group.inc",
         "routing_ils_fast_group_search.inc",
         "routing_ils_fast_init.inc",

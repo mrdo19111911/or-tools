@@ -85,9 +85,17 @@ bool IsCapacityFastIlsDimension(const RoutingModel& model,
   if (!dim->IsUnary()) return false;
   const int num_vehicles = model.vehicles();
   const int64_t size = model.Size();
+  // [dot17] A demand s >= 0 at the start (AddConstantDimension: every node,
+  // the start included, counts) is paid by every route, empty or not (the
+  // start -> end transit): the fast path uses the capacity minus s (see
+  // BuildFastIlsData); s above the capacity is rejected.
   for (int v = 0; v < num_vehicles; ++v) {
     if (dim->GetUnaryTransitEvaluator(v) == nullptr) return false;
-    if (dim->GetUnaryTransitEvaluator(v)(model.Start(v)) != 0) return false;
+    const int64_t s = dim->GetUnaryTransitEvaluator(v)(model.Start(v));
+    int64_t cap = dim->vehicle_capacities()[v];
+    cap = std::min(cap, dim->CumulVar(model.End(v))->Max());
+    cap = std::min(cap, dim->GetSpanUpperBoundForVehicle(v));
+    if (s < 0 || s > cap) return false;
   }
   const auto& evaluator0 = dim->GetUnaryTransitEvaluator(0);
   std::vector<int> seen_classes;

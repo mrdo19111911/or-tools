@@ -194,11 +194,12 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
   auto contiguous = [](const IntVar* var) {
     return var->Size() == static_cast<uint64_t>(var->Max() - var->Min() + 1);
   };
-  // [dot12] Visits with gaps (several windows): not with time costs or
-  // breaks (the fast path's time costs and breaks assume one window).
+  // [dot12] Visits with gaps (several windows): not with breaks (they
+  // assume one window) nor soft upper bounds (CP's own cumul optimizer is not
+  // exact there: its objective differs from the best schedule); [dot17] span
+  // costs and span upper bounds: GapScan.
   bool timed = dim->HasBreakConstraints();
   for (int v = 0; v < num_vehicles; ++v) {
-    timed |= dim->GetSpanCostCoefficientForVehicle(v) != 0;
     if (dim->vehicle_to_cumul_dependent_class(v) != -1) return false;
     // [patch soft] Span cost (wage over the route duration, waiting
     // included): the departure time is then optimized by the fast path.
@@ -251,8 +252,8 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
     const IntVar* cumul = dim->CumulVar(i);
     if (!contiguous(cumul) && timed) {
       if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
-        fprintf(stderr, "fastils: multi-interval time windows with time "
-                        "costs or breaks unsupported\n");
+        fprintf(stderr, "fastils: multi-interval time windows with breaks or "
+                        "soft upper bounds unsupported\n");
       }
       return false;
     }

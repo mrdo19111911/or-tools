@@ -154,6 +154,9 @@ struct FastIlsData {
   // without locks.
   std::vector<std::vector<int>> lock;
   std::vector<char> closed;
+  // [dot17] Some locked pickup has a free delivery (FastIlsSetLocks): the
+  // running load of a route is checked after each recreate.
+  bool has_half = false;
   std::vector<uint64_t> ibit, ibad;  // per node
   // [patch] False if the data cannot be handled (too many vehicle classes
   // with allowed-vehicle restrictions).

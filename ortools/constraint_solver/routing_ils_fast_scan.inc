@@ -188,6 +188,10 @@
           forced = GroupRoute(c);
           if (forced >= 0) can_open = false;
           if (forced < 0) {
+            if (grp_drop_[d_.grp[c] - 1] == rc_stamp_) {  // [dot17] group out
+              dropped_now_.push_back(c);
+              continue;
+            }
             forced = -2;
             cmask &= GroupClassMask(c);
           }
@@ -223,8 +227,13 @@
       }
       if constexpr (kExt) {
         // [patch] Leave an optional visit out when it is cheaper.
-        const int64_t pc = d_.penalty[c];
-        if (pc >= 0 && (best_v < 0 || best > pc)) {
+        int64_t pc = d_.penalty[c];
+        if (forced != -1) [[unlikely]] {  // [dot17] the group decides at once
+          pc = forced >= 0 ? -1 : GroupPenalty(c);
+        }
+        if (pc >= 0 && (best_v < 0 || best > pc ||
+                        (forced == -2 && grp_init_drop_))) {
+          if (forced == -2) grp_drop_[d_.grp[c] - 1] = rc_stamp_;
           dropped_now_.push_back(c);
           continue;
         }
