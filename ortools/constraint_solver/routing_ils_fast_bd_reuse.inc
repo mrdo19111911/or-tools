@@ -74,7 +74,8 @@
                          next) ||
           (SubOn(x.v) && !SpanInsertOk(x.v, x.i, c, prev, next,
                                        tt[prev * n + c], tt[c * n + next])) ||
-          !BdInsOk(s, x.v, x.i, c)) {
+          !BdInsOk(s, x.v, x.i, c) ||
+          (SubOn(x.v) && !BrkSpanInsOk(x.v, x.i, c))) {  // [dot18b]
         continue;
       }
       best = x.delta;

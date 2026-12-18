@@ -21,9 +21,8 @@ namespace {
 // minimal at min(M_end, q) clamped. Exact = min over the placements (a
 // depth-first enumeration, pruned on infeasibility; at most kLeafCap
 // leaves, then `capped` is set and the result is only an upper bound).
-// Most breaks of a vehicle with lateness costs (FastIlsFinalizeBrkLate, model
-// side reason 12): the placements grow as visits^breaks.
-constexpr int kFastIlsBrkLateMax = 3;
+// [dot18b] Replaced by FastIlsBrkDp (the placements grow as visits^breaks);
+// kept as the reference of the tests (ort_cpp).
 struct FastIlsBrkLate {
   static constexpr int64_t kInf = FastIlsBreaks::kInf;
   static constexpr int64_t kLeafCap = int64_t{1} << 18;

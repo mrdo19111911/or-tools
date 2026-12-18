@@ -63,14 +63,14 @@
   }
   // [dot12] Exact time cost of route v: with breaks (span costs only) wage x
   // (shortest duration - transit), see FastIlsBrkSpan; [dot18] with lateness
-  // the cheapest schedule (FastIlsBrkLate, duration limit included). The
+  // the cheapest schedule (FastIlsBrkDp, duration limit included). The
   // searches use the cost without breaks (tcost_, a heuristic estimate), the
   // route costs of the solutions (rcost_, acceptance) this one.
   int64_t ExactTimeCost(int v) {
     const std::vector<int>& s = seq_[v];
     const int len = s.size();
     if (!brk_ || d_.brk_class[v] < 0 || len == 0) return tcost_[v];
-    if (BrkLateRoute(s.data(), len)) {  // [dot18] lateness: FastIlsBrkLate
+    if (BrkLateRoute(s.data(), len)) {  // [dot18] lateness: FastIlsBrkDp
       const int64_t c = BrkLateRun(s.data(), len, v, d_.wage[v]);
       return c < 0 ? tcost_[v] : c;  // no schedule: tbad_ is set
     }

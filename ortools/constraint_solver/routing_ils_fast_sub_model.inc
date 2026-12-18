@@ -19,7 +19,7 @@ bool FastIlsWhy(const char* why) {
 // through the span cost (wage x duration: the cheapest schedule is then a
 // shortest one); [dot17] with lateness costs the cheapest departure meeting
 // ub (TimeCostOf), with gaps GapScan (not with span costs), [dot18] with
-// breaks FastIlsBrkLate. Rejected (false, reason with ORT_ILS_FAST_WHY): a
+// breaks FastIlsBrkDp. Rejected (false, reason with ORT_ILS_FAST_WHY): a
 // break distance rule, an end cumul min above the start (forced
 // waiting at the end), an empty route longer than ub.
 bool FastIlsSpanUbSupported(const RoutingModel& model,
@@ -41,7 +41,7 @@ bool FastIlsSpanUbSupported(const RoutingModel& model,
     }
   }
   if (!any) return true;
-  // [dot18] Breaks: exact check (FastIlsBrkLate), not with an interbreak
+  // [dot18] Breaks: exact check (FastIlsBrkDp), not with an interbreak
   // rule (its breaks are a relaxation). (The rules are only sized once
   // breaks are set.)
   for (int v = 0; v < model.vehicles() && why == nullptr &&

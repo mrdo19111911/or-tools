@@ -63,6 +63,7 @@ namespace operations_research {
 #include "ortools/constraint_solver/routing_ils_fast_bd_run.inc"
 #include "ortools/constraint_solver/routing_ils_fast_brk_span.inc"
 #include "ortools/constraint_solver/routing_ils_fast_brk_late.inc"  // [dot18]
+#include "ortools/constraint_solver/routing_ils_fast_brk_dp.inc"  // [dot18b]
 #include "ortools/constraint_solver/routing_ils_fast_sub_model.inc"
 #include "ortools/constraint_solver/routing_ils_fast_bd_model.inc"
 #include "ortools/constraint_solver/routing_ils_fast_dims.inc"

@@ -126,26 +126,32 @@
   }
   mutable std::vector<int> sub_seq_;  // scratch of SpanInsertedOk
   // [dot18] Breaks (no interbreak rule) with lateness costs or a duration
-  // limit: FastIlsBrkLate on the visits s served by w (wage: 0 for a
-  // feasibility check). Returns the cheapest time cost, -1 if no schedule.
+  // limit: [dot18b] FastIlsBrkDp on the visits s served by w (wage < 0: a
+  // feasibility check, labels kept in tab if given). Returns the cheapest
+  // time cost, -1 if no schedule.
   int64_t BrkLateRun(const int* s, int len, int w, int64_t wage) const {
-    FastIlsBrkLate& f = blt_;
-    f.br = &d_.brk[d_.brk_class[w]];
-    f.s = s;
-    f.len = len;
-    f.tt = d_.Tt(d_.time_class[w]);
-    f.n = d_.m + 1;
-    f.open = d_.open.data();
-    f.close = d_.close.data();
+    BrkInputs(&bdp_, s, len, w, wage);
+    return bdp_.Run();
+  }
+  // [dot18b] The inputs of FastIlsBrkDp for the visits s (len) served by w
+  // (wage < 0: feasibility).
+  void BrkInputs(FastIlsBrkDp* f, const int* s, int len, int w,
+                 int64_t wage) const {
+    f->br = &d_.brk[d_.brk_class[w]];
+    f->s = s;
+    f->len = len;
+    f->tt = d_.Tt(d_.time_class[w]);
+    f->n = d_.m + 1;
+    f->open = d_.open.data();
+    f->close = d_.close.data();
     const bool tc = d_.has_tcost && wage >= 0;
-    f.soft = tc ? d_.soft.data() : nullptr;
-    f.late = tc ? d_.late.data() : nullptr;
-    f.tstart = d_.tstart[w];
-    f.xmax = SubOn(w) ? d_.sdep[w] : FastIlsBreaks::kInf;
-    f.tend = d_.tend[w];
-    f.wage = std::max<int64_t>(0, wage);
-    f.ub = SubOn(w) ? d_.sub[w] : FastIlsBreaks::kInf;
-    return f.Best();
+    f->soft = tc ? d_.soft.data() : nullptr;
+    f->late = tc ? d_.late.data() : nullptr;
+    f->tstart = d_.tstart[w];
+    f->xmax = SubOn(w) ? d_.sdep[w] : FastIlsBreaks::kInf;
+    f->tend = d_.tend[w];
+    f->wage = std::max<int64_t>(0, wage);
+    f->ub = SubOn(w) ? d_.sub[w] : FastIlsBreaks::kInf;
   }
   // [dot18] True if some visit of s has a lateness cost.
   bool BrkLateRoute(const int* s, int len) const {
@@ -156,7 +162,25 @@
     return false;
   }
   // [dot18] Duration limit of a break route (exact; the tables of SpanTables
-  // ignore the breaks, a necessary condition only).
+  // ignore the breaks, a necessary condition only). [dot18b] The last route
+  // found feasible is kept (bok_w_, bok_): an insertion checked by
+  // BrkSpanInsOk is then not checked again once made.
   bool BrkSubOk(const int* s, int len, int w) const {
-    return !SubOn(w) || len == 0 || BrkLateRun(s, len, w, -1) >= 0;
+    if (!SubOn(w) || len == 0) return true;
+    if (w == bok_w_ && std::equal(s, s + len, bok_.begin(), bok_.end())) {
+      return true;
+    }
+    if (BrkLateRun(s, len, w, -1) < 0) return false;
+    bok_w_ = w;
+    bok_.assign(s, s + len);
+    return true;
+  }
+  // [dot18b] Exact duration limit check of route v (served by v, with
+  // breaks) with c inserted at gap i.
+  bool BrkSpanInsOk(int v, int i, int c) const {
+    const std::vector<int>& s = seq_[v];
+    bins_.assign(s.begin(), s.begin() + i);
+    bins_.push_back(c);
+    bins_.insert(bins_.end(), s.begin() + i, s.end());
+    return BrkSubOk(bins_.data(), bins_.size(), v);
   }

@@ -471,6 +471,7 @@ cc_library(
         "routing_ils_fast_breaks.inc",
         "routing_ils_fast_brk_span.inc",
         "routing_ils_fast_brk_late.inc",
+        "routing_ils_fast_brk_dp.inc",
         "routing_ils_fast_brkdist.inc",
         "routing_ils_fast_bd_run.inc",
         "routing_ils_fast_build.inc",

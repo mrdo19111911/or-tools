@@ -153,8 +153,9 @@
                       late_c * std::max<int64_t>(0, ec - soft_c);
                   if (lb < best &&
                       (!kBrk || BrkOf(v) == nullptr ||  // [dot12]
-                       BreakInsertOk(bE_[v], bL_[v], bR_[v], v, i, prev, c,
-                                     next))) {
+                       (BreakInsertOk(bE_[v], bL_[v], bR_[v], v, i, prev, c,
+                                      next) &&
+                        (!vsub || BrkSpanInsOk(v, i, c))))) {  // [dot18b]
                     const int64_t exact =
                         delta + TimeCostInserted(v, v, i, c) - tc_v;
                     if (exact < best) {
@@ -173,7 +174,8 @@
         }
         // [patch brk] Exact break check after the O(1) one.
         const bool vbrk = kBrk && BrkOf(v) != nullptr;
-        const bool vbd = vbrk && BrkOf(v)->xlim >= 0;  // [dot16]
+        // [dot16] interbreak rule, [dot18b] duration limit: lazy checks.
+        const bool vbd = vbrk && (BrkOf(v)->xlim >= 0 || vsub);
         int prev = i0 > 0 ? sp[i0 - 1] : 0;
         for (int i = i0; i <= len; ++i) {
           const int next = i < len ? sp[i] : 0;

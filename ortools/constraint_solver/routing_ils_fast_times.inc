@@ -230,6 +230,8 @@
   // vehicle w (which has breaks); windows and range included.
   bool BreakFits(const int* s, int len, int w) const {
     const FastIlsBreaks& br = d_.brk[d_.brk_class[w]];
+    if (!SpanFits(s, len, w)) return false;  // [dot18b] breaks ignored
+    if (SubOn(w) && br.xlim < 0) return BrkSubOk(s, len, w);  // [dot18b]
     const int n = d_.m + 1;
     const int64_t* tt = d_.Tt(d_.time_class[w]);
     const int64_t* svc = br.svc.data();
