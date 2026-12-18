@@ -44,6 +44,7 @@ class RoutingSearchStatus;
 #include "ortools/constraint_solver/routing_parameters.pb.h"
 #include "ortools/constraint_solver/routing_parameters.h"
 #include "ortools/constraint_solver/routing.h"
+#include "ortools/constraint_solver/routing_ils.h"
 #include "ortools/util/optional_boolean.pb.h"
 %}
 
@@ -129,3 +130,40 @@ struct RoutingSearchStatus {
 // TODO(user): Use ignoreall/unignoreall for this one. A lot of work.
 //swiglint: disable include-h-allglobals
 %include "ortools/constraint_solver/routing.h"
+
+// [dot18] Progress callback of the ILS fast path (routing_ils.h, kept
+// outside RoutingModel): model.SetIlsFastProgressCallback(fn) with
+// fn(cost, iterations, seconds) called on each better solution (at most every
+// 200 ms); returning False stops the search (None or any true value goes on;
+// an exception is printed and stops it). None removes the callback.
+%extend operations_research::RoutingModel {
+  void SetIlsFastProgressCallback(PyObject* callback) {
+    if (callback == nullptr || callback == Py_None) {
+      operations_research::SetIlsFastProgressCallback($self, nullptr);
+      return;
+    }
+    if (!PyCallable_Check(callback)) {
+      PyErr_SetString(PyExc_TypeError, "callback must be callable or None");
+      return;
+    }
+    SharedPyPtr input(callback);
+    operations_research::SetIlsFastProgressCallback(
+        $self, [input](int64_t cost, int64_t iterations, double seconds) {
+          PyGILState_STATE gil = PyGILState_Ensure();
+          PyObject* r = PyObject_CallFunction(
+              input.get(), const_cast<char*>("LLd"),
+              static_cast<long long>(cost), static_cast<long long>(iterations),
+              seconds);
+          bool go_on = false;
+          if (r == nullptr) {
+            PyErr_Print();
+          } else {
+            go_on = r == Py_None || PyObject_IsTrue(r) == 1;
+            if (PyErr_Occurred()) PyErr_Print();
+            Py_DECREF(r);
+          }
+          PyGILState_Release(gil);
+          return go_on;
+        });
+  }
+}

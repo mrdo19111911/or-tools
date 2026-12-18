@@ -6,7 +6,7 @@ namespace {
 const char* FastIlsBdWhy(int why) {
   switch (why) {
     case 2:
-      return ": breaks with soft upper bounds";
+      return ": breaks with soft upper bounds and a break distance";
     case 7:
       return ": several break distance rules on a vehicle";
     case 8:
@@ -17,6 +17,8 @@ const char* FastIlsBdWhy(int why) {
       return ": break distance with span costs";
     case 11:
       return ": optional breaks with a break distance";
+    case 12:
+      return ": breaks with soft upper bounds, more than 3 on a vehicle";
     default:
       return "";
   }

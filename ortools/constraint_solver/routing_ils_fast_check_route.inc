@@ -33,17 +33,23 @@ void FastIlsCheckTimeCost(const RoutingModel& model,
   if (td->HasBreakConstraints() &&
       !td->GetBreakIntervalsOfVehicle(v).empty()) {
     // [dot12] Breaks (span cost only): wage x shortest duration.
+    // [dot18] With soft upper bounds: wage x duration + lateness.
     std::vector<int64_t> full = {model.Start(v)};
     full.insert(full.end(), path.begin(), path.end());
-    const int64_t span = FastIlsCheckBrkSpan(model, td, v, full, problems);
+    bool soft = false;
+    for (const int64_t i : full) soft |= td->HasCumulVarSoftUpperBound(i);
+    const int64_t span =
+        soft ? FastIlsCheckBrkCost(model, td, v, full, wage, problems)
+             : FastIlsCheckBrkSpan(model, td, v, full, problems);
     int64_t transit = 0;
     for (const int64_t t : tr) transit += t;
     if (span < 0) {
       ++problems;
       fprintf(stderr, "fastils check: vehicle %d no break schedule\n", v);
     } else {
-      tc_total += wage * span;
-      cost = CapAdd(cost, wage * (span - transit));
+      const int64_t tc = soft ? span : wage * span;
+      tc_total += tc;
+      cost = CapAdd(cost, tc - wage * transit);
     }
     return;
   }

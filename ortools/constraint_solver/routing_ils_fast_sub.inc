@@ -8,9 +8,10 @@ namespace {
 // upper bound of vehicle v (kFastIlsInfinity: none), sdep[v] its latest
 // departure (start cumul max). A route of v is feasible iff its SHORTEST
 // duration (arrival at the end - departure, the departure as late as
-// possible to cut the waiting) is <= sub[v]. Not with breaks: the data is
-// then invalid ([dot17] multi-interval windows: GapSpan). [dot17] Lateness costs: the
-// cheapest departure meeting the limit (TimeCostOf).
+// possible to cut the waiting) is <= sub[v]. [dot18] With breaks: exact
+// check by FastIlsBrkLate (not with an interbreak rule: the data is then
+// invalid). [dot17] Multi-interval windows: GapSpan. [dot17] Lateness costs:
+// the cheapest departure meeting the limit (TimeCostOf).
 void FastIlsFinalizeSub(FastIlsData* d) {
   // [dot17] Gaps + lateness costs: refused (model side with its reason,
   // IsTimeFastIlsDimension; CP's own schedule cost is not exact there).
@@ -36,10 +37,24 @@ void FastIlsFinalizeSub(FastIlsData* d) {
   }
   // [dot17] Lateness: TimeCostOf picks the cheapest departure meeting the
   // limit (the limit is a lower bound on the departure).
-  d->valid &= !d->has_brk;  // [dot17] gaps: GapSpan
+  for (const FastIlsBreaks& br : d->brk) d->valid &= br.xlim < 0;  // [dot18]
   // [dot17] Gaps + time cost + span limit: refused (model side, with its
   // reason: FastIlsSpanUbSupported).
   d->valid &= !(d->has_mtw && d->has_tcost);
+}
+
+// [dot18] Lateness costs with breaks (FastIlsBrkLate): not with an
+// interbreak rule (its breaks are a relaxation) nor with more than
+// kFastIlsBrkLateMax breaks (the enumeration of the placements grows as
+// visits^breaks). Called by FinalizeFastIlsData once the breaks are final.
+void FastIlsFinalizeBrkLate(FastIlsData* d) {
+  if (!d->has_brk || !d->has_tcost) return;
+  bool any = false;
+  for (const int64_t x : d->late) any |= x > 0;
+  if (!any) return;
+  for (const FastIlsBreaks& br : d->brk) {
+    d->valid &= br.xlim < 0 && br.nb <= kFastIlsBrkLateMax;
+  }
 }
 
 // Same duration limit and latest departure for vehicles v and w.

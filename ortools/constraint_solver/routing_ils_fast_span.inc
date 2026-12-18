@@ -125,3 +125,38 @@
     return SpanFits(sub_seq_.data(), sub_seq_.size(), v);
   }
   mutable std::vector<int> sub_seq_;  // scratch of SpanInsertedOk
+  // [dot18] Breaks (no interbreak rule) with lateness costs or a duration
+  // limit: FastIlsBrkLate on the visits s served by w (wage: 0 for a
+  // feasibility check). Returns the cheapest time cost, -1 if no schedule.
+  int64_t BrkLateRun(const int* s, int len, int w, int64_t wage) const {
+    FastIlsBrkLate& f = blt_;
+    f.br = &d_.brk[d_.brk_class[w]];
+    f.s = s;
+    f.len = len;
+    f.tt = d_.Tt(d_.time_class[w]);
+    f.n = d_.m + 1;
+    f.open = d_.open.data();
+    f.close = d_.close.data();
+    const bool tc = d_.has_tcost && wage >= 0;
+    f.soft = tc ? d_.soft.data() : nullptr;
+    f.late = tc ? d_.late.data() : nullptr;
+    f.tstart = d_.tstart[w];
+    f.xmax = SubOn(w) ? d_.sdep[w] : FastIlsBreaks::kInf;
+    f.tend = d_.tend[w];
+    f.wage = std::max<int64_t>(0, wage);
+    f.ub = SubOn(w) ? d_.sub[w] : FastIlsBreaks::kInf;
+    return f.Best();
+  }
+  // [dot18] True if some visit of s has a lateness cost.
+  bool BrkLateRoute(const int* s, int len) const {
+    if (!d_.has_tcost) return false;
+    for (int k = 0; k < len; ++k) {
+      if (d_.late[s[k]] > 0) return true;
+    }
+    return false;
+  }
+  // [dot18] Duration limit of a break route (exact; the tables of SpanTables
+  // ignore the breaks, a necessary condition only).
+  bool BrkSubOk(const int* s, int len, int w) const {
+    return !SubOn(w) || len == 0 || BrkLateRun(s, len, w, -1) >= 0;
+  }

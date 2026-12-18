@@ -91,6 +91,7 @@
   std::vector<int64_t> tc_c_, tc_s_, tc_l_;
   std::vector<int> tc_seq_;
   FastIlsBrkSpan bsp_;  // [dot12] time costs with breaks (BrkTimeCost)
+  mutable FastIlsBrkLate blt_;  // [dot18] breaks + lateness / duration limit
   // [patch brk] Driver breaks (brk_): per route its break schedule (see
   // BreakTimes) and backups, the same for route v under another vehicle
   // (FindUpgradeInsertion), forward scratch rows (BreakFits).

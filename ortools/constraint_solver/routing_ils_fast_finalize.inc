@@ -85,9 +85,7 @@ void FinalizeFastIlsData(FastIlsData* d) {
   // [dot12] Multi-interval windows: not with breaks ([dot17] time costs ok).
   d->valid &= !(d->has_mtw && (d->has_brk || !d->has_tw));
   FastIlsFinalizeSub(d);  // [dot13] route duration limits
-  if (d->has_brk && d->has_tcost) {  // [dot12] no lateness with breaks
-    for (int a = 1; a < n; ++a) d->valid &= d->late[a] == 0;
-  }
+  FastIlsFinalizeBrkLate(d);  // [dot18] lateness with breaks
   // [patch bal] Global span: start->end entries 0, costs bounded (every
   // route length <= the sum of the row maxima of its matrix).
   if (d->gs_coef <= 0 || d->gs.empty()) d->has_gs = false;

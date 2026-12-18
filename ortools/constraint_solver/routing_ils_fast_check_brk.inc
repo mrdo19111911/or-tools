@@ -68,10 +68,12 @@ struct FastIlsCheckBrkRoute {
 // v with its breaks, -1 if none. The minimum is at a start x = C - O: C a
 // cumul bound or break bound, O the transit (+ visit) up to a node plus the
 // durations of consecutive breaks; also x +- 1. Random starts cross-check.
-int64_t FastIlsCheckBrkSpan(const RoutingModel& model,
-                            const RoutingDimension* td, int v,
-                            const std::vector<int64_t>& path, int& problems) {
-  FastIlsCheckBrkRoute r;
+// [dot18] Split in FastIlsCheckBrkBuild (route data from the model) and
+// FastIlsCheckBrkXs (candidate starts; extra: more bounds C, e.g. soft).
+void FastIlsCheckBrkBuild(const RoutingModel& model,
+                          const RoutingDimension* td, int v,
+                          const std::vector<int64_t>& path,
+                          FastIlsCheckBrkRoute& r) {
   const auto& ivs = td->GetBreakIntervalsOfVehicle(v);
   std::vector<std::pair<int64_t, int>> order;
   for (int k = 0; k < static_cast<int>(ivs.size()); ++k) {
@@ -83,7 +85,6 @@ int64_t FastIlsCheckBrkSpan(const RoutingModel& model,
     r.b.push_back(ivs[k]->StartMax());
     r.d.push_back(ivs[k]->DurationMin());
   }
-  const int nb = r.a.size();
   const int64_t cap = td->vehicle_capacities()[v];
   const int ev = td->GetPreTravelEvaluatorOfVehicle(v);
   r.path = path;
@@ -96,11 +97,18 @@ int64_t FastIlsCheckBrkSpan(const RoutingModel& model,
     r.sv.push_back(ev >= 0 ? model.TransitCallback(ev)(path[j], path[j + 1])
                            : 0);
   }
+}
+
+std::vector<int64_t> FastIlsCheckBrkXs(const FastIlsCheckBrkRoute& r,
+                                       const std::vector<int64_t>& extra) {
+  const int nb = r.a.size();
+  const std::vector<int64_t>& path = r.path;
   std::vector<int64_t> dsum(nb + 1, 0), xs;
   for (int k = 0; k < nb; ++k) dsum[k + 1] = dsum[k] + r.d[k];
   std::vector<int64_t> cs = r.a;
   cs.insert(cs.end(), r.b.begin(), r.b.end());
   for (int k = 0; k < nb; ++k) cs.push_back(r.a[k] + r.d[k]);
+  cs.insert(cs.end(), extra.begin(), extra.end());
   int64_t p = 0;
   for (size_t j = 0; j < path.size(); ++j) {
     std::vector<int64_t> cj = cs;
@@ -121,6 +129,15 @@ int64_t FastIlsCheckBrkSpan(const RoutingModel& model,
   }
   std::sort(xs.begin(), xs.end());
   xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
+  return xs;
+}
+
+int64_t FastIlsCheckBrkSpan(const RoutingModel& model,
+                            const RoutingDimension* td, int v,
+                            const std::vector<int64_t>& path, int& problems) {
+  FastIlsCheckBrkRoute r;
+  FastIlsCheckBrkBuild(model, td, v, path, r);
+  const std::vector<int64_t> xs = FastIlsCheckBrkXs(r, {});
   int64_t best = -1;
   for (const int64_t x : xs) {
     const int64_t e = r.End(x);

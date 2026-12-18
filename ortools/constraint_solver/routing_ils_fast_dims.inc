@@ -86,15 +86,14 @@ bool FastIlsBreaksSupportedImpl(const RoutingModel& model,
                                 const RoutingDimension* dim, int* why) {
   const int num_vehicles = model.vehicles();
   const int64_t size = model.Size();
-  // [dot12] Span costs (wage) are handled with breaks (FastIlsBrkSpan), soft
-  // upper bounds (lateness) are not (reason 2): the cost of a route would
-  // need the whole lateness / duration trade-off of its break schedules.
+  // [dot12] Span costs (wage) are handled with breaks (FastIlsBrkSpan),
+  // [dot18] soft upper bounds (lateness) too (FastIlsBrkLate), but not with
+  // an interbreak rule (reason 2) nor more than kFastIlsBrkLateMax breaks on
+  // a vehicle (reason 12).
   const int num_cumuls = dim->cumuls().size();
+  bool soft = false;
   for (int64_t i = 0; i < num_cumuls; ++i) {
-    if (dim->HasCumulVarSoftUpperBound(i)) {
-      *why = 2;
-      return false;
-    }
+    soft |= dim->HasCumulVarSoftUpperBound(i);
   }
   std::vector<int64_t> sample;
   for (int64_t i = 0; i < size && sample.size() < 64; ++i) {
@@ -110,6 +109,10 @@ bool FastIlsBreaksSupportedImpl(const RoutingModel& model,
       return false;
     }
     any_bd |= br.xlim >= 0;
+    if (soft && (br.xlim >= 0 || static_cast<int>(br.a.size()) > kFastIlsBrkLateMax)) {
+      *why = br.xlim >= 0 ? 2 : 12;  // [dot18]
+      return false;
+    }
     any_span |= dim->GetSpanCostCoefficientForVehicle(v) != 0;
     if (any_bd && any_span) {
       *why = 10;

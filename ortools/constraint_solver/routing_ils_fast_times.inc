@@ -96,6 +96,7 @@
                              &bL_[v], &bR_[v])
                 : BreakInsertUpdate(v, pos);
     if (!ok || (!was_bad && !BdRouteInserted(v, pos))) tbad_[v] = 1;  // [dot15]
+    if (!tbad_[v] && !BrkSubOk(seq_[v].data(), seq_[v].size(), v)) tbad_[v] = 1;
   }
   // [patch brk] Updates the break schedule of the feasible route v (vehicle
   // v) after the insertion of the visit seq_[v][pos] (path position pos + 1):
@@ -203,6 +204,7 @@
       prev = c;
     }
     if (ok && br.xlim >= 0) ok = BdFits(s, len, w);  // [dot15]
+    if (ok) ok = BrkSubOk(s, len, w);                 // [dot18]
     if (!ok) {
       std::fill(E->begin(), E->end(), FastIlsBreaks::kInf);
       std::fill(L->begin(), L->end(), -FastIlsBreaks::kInf);
@@ -247,7 +249,7 @@
       std::swap(e, f);
       prev = c;
     }
-    return BdFits(s, len, w);  // [dot15]
+    return BdFits(s, len, w) && BrkSubOk(s, len, w);  // [dot15] [dot18]
   }
   // [patch brk] BreakFits of the route {c} for vehicle w, cached per
   // vehicle class.

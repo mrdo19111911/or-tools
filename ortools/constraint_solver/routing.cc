@@ -3583,29 +3583,30 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
   // Build an initial solution, or [patch] restore the given one.
   if (initial_assignment != nullptr) {
     assignment_->CopyIntersection(initial_assignment);
-    // [patch soft] Stop at the first solution: with cumul costs (span costs,
-    // soft bounds) the refutations of the finalizer would otherwise search
-    // for "better" cumuls until the time limit (the first solution already
-    // has the cumuls of the dimension optimizers). Without such costs the
-    // objective is fixed by the routes and nothing changes. Only done when
-    // the fast path follows (the CP-based loop below is left as it was: with
-    // such costs its perturbations can reach a solution with an unbound
-    // cost variable once it gets time to run).
-    if (ils_fast_path_ && FastIlsIsApplicable(*this)) {
-      RegularLimit* const limit = GetOrCreateLimit();
-      const absl::Duration limit_time = limit->duration_limit();
-      const int64_t limit_branches = limit->branches();
-      const int64_t limit_failures = limit->failures();
-      const int64_t limit_solutions = limit->solutions();
-      limit->UpdateLimits(limit_time, limit_branches, limit_failures, 1);
-      solver_->Solve(restore_assignment_, monitors_);
-      limit->UpdateLimits(limit_time, limit_branches, limit_failures,
-                          limit_solutions);
-    } else {
-      solver_->Solve(restore_assignment_, monitors_);
-    }
+  }
+  DecisionBuilder* const initial_db =
+      initial_assignment != nullptr ? restore_assignment_ : solve_db_;
+  // [patch soft] Stop at the first solution: with cumul costs (span costs,
+  // soft bounds) the refutations of the finalizer would otherwise search
+  // for "better" cumuls until the time limit (the first solution already
+  // has the cumuls of the dimension optimizers). Without such costs the
+  // objective is fixed by the routes and nothing changes. Only done when
+  // the fast path follows (the CP-based loop below is left as it was: with
+  // such costs its perturbations can reach a solution with an unbound
+  // cost variable once it gets time to run). [dot18] Also for the first
+  // solution strategy (breaks with soft bounds spent the whole time there).
+  if (ils_fast_path_ && FastIlsIsApplicable(*this)) {
+    RegularLimit* const limit = GetOrCreateLimit();
+    const absl::Duration limit_time = limit->duration_limit();
+    const int64_t limit_branches = limit->branches();
+    const int64_t limit_failures = limit->failures();
+    const int64_t limit_solutions = limit->solutions();
+    limit->UpdateLimits(limit_time, limit_branches, limit_failures, 1);
+    solver_->Solve(initial_db, monitors_);
+    limit->UpdateLimits(limit_time, limit_branches, limit_failures,
+                        limit_solutions);
   } else {
-    solver_->Solve(solve_db_, monitors_);
+    solver_->Solve(initial_db, monitors_);
   }
   int64_t explored_solutions = solver_->solutions();
 

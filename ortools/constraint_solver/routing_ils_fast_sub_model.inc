@@ -18,8 +18,9 @@ bool FastIlsWhy(const char* why) {
 // when the cost does not depend on the schedule, or depends on it only
 // through the span cost (wage x duration: the cheapest schedule is then a
 // shortest one); [dot17] with lateness costs the cheapest departure meeting
-// ub (TimeCostOf), with gaps GapScan (not with span costs). Rejected (false, reason with
-// ORT_ILS_FAST_WHY): breaks, an end cumul min above the start (forced
+// ub (TimeCostOf), with gaps GapScan (not with span costs), [dot18] with
+// breaks FastIlsBrkLate. Rejected (false, reason with ORT_ILS_FAST_WHY): a
+// break distance rule, an end cumul min above the start (forced
 // waiting at the end), an empty route longer than ub.
 bool FastIlsSpanUbSupported(const RoutingModel& model,
                             const RoutingDimension* dim) {
@@ -40,8 +41,15 @@ bool FastIlsSpanUbSupported(const RoutingModel& model,
     }
   }
   if (!any) return true;
-  if (why == nullptr && dim->HasBreakConstraints()) {
-    why = "span upper bound with breaks";
+  // [dot18] Breaks: exact check (FastIlsBrkLate), not with an interbreak
+  // rule (its breaks are a relaxation). (The rules are only sized once
+  // breaks are set.)
+  for (int v = 0; v < model.vehicles() && why == nullptr &&
+                  dim->HasBreakConstraints();
+       ++v) {
+    if (!dim->GetBreakDistanceDurationOfVehicle(v).empty()) {
+      why = "span upper bound with a break distance rule";
+    }
   }
   // [dot17] Gaps + span cost (wage) + span limit: the restore check found
   // fast costs below CP's objective (t17 T7a): refused.
