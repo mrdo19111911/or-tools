@@ -17,8 +17,6 @@ const char* FastIlsBdWhy(int why) {
       return ": break distance with span costs";
     case 11:
       return ": optional breaks with a break distance";
-    case 12:
-      return ": breaks with soft upper bounds, more than 3 on a vehicle";
     default:
       return "";
   }

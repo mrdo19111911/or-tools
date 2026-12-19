@@ -25,6 +25,18 @@ int FastIlsVehicleClassBound(const RoutingModel& model,
       s.push_back(dim->CumulVar(model.End(v))->Min());
       s.push_back(dim->CumulVar(model.End(v))->Max());
       s.push_back(dim->GetSpanCostCoefficientForVehicle(v));  // [patch soft]
+      s.push_back(dim->GetSlackCostCoefficientForVehicle(v));  // [dot19]
+      s.push_back(dim->SlackVar(model.Start(v))->Max());
+      if (dim->HasSoftSpanUpperBounds()) {
+        s.push_back(dim->GetSoftSpanUpperBoundForVehicle(v).bound);
+        s.push_back(dim->GetSoftSpanUpperBoundForVehicle(v).cost);
+      }
+      for (const int64_t i : {model.Start(v), model.End(v)}) {
+        s.push_back(dim->GetCumulVarSoftUpperBound(i));
+        s.push_back(dim->GetCumulVarSoftUpperBoundCoefficient(i));
+        s.push_back(dim->GetCumulVarSoftLowerBound(i));
+        s.push_back(dim->GetCumulVarSoftLowerBoundCoefficient(i));
+      }
       if (dim->HasBreakConstraints()) {  // [patch brk]
         s.push_back(dim->GetPreTravelEvaluatorOfVehicle(v));
         for (const IntervalVar* iv : dim->GetBreakIntervalsOfVehicle(v)) {

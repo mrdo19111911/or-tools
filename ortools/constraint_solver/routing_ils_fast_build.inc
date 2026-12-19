@@ -244,6 +244,7 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
       d.late[a] = coef;
       d.has_tcost = true;
     }
+    FastIlsBuildTime19(model, dim, &d);  // [dot19]
     // [patch brk] Breaks of each vehicle, grouped into classes.
     if (dim->HasBreakConstraints()) {
       d.brk_class.assign(d.num_vehicles, -1);

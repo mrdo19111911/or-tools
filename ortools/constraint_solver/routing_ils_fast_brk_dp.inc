@@ -48,6 +48,8 @@ struct FastIlsBrkDp {
     // (the latest departure ending by e) fits if e - x2 <= ub; >= e - xl.
     const int64_t e = EarliestEnd();
     if (e >= kInf) return -1;
+    const int64_t t0 = std::max(tstart, rg_[1] > 0 ? br->chain[rg_[1]] : 0);
+    if (!costs_ && t0 <= xmax && e - tstart <= ub) return best = 0;
     if (!costs_ && ub < kInf) {
       const int64_t x2 = Latest(e, &lat2_);
       if (x2 > -kInf && e - x2 <= ub) return best = 0;

@@ -23,9 +23,9 @@ bool IsPlainFastIlsDimension(const RoutingModel& model,
   // non-empty routes, RoutingDimension::SetupGlobalSpanCost) is the length of
   // the longest route.
   if (dim->global_span_cost_coefficient() != 0) {
-    if (dim->global_span_cost_coefficient() < 0 || dim->IsUnary()) {
-      return false;
-    }
+    // [dot19] Unary: a capacity dimension (route load, see
+    // GetFastIlsDimensions).
+    if (dim->global_span_cost_coefficient() < 0) return false;
     for (int v = 0; v < num_vehicles; ++v) {
       const IntVar* start_cumul = dim->CumulVar(model.Start(v));
       if (start_cumul->Min() != 0 || start_cumul->Max() != 0) return false;
@@ -229,6 +229,12 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
     if (!IsPlainFastIlsDimension(model, dim)) {
       if (dims->time == nullptr && IsTimeFastIlsDimension(model, dim)) {
         dims->time = dim;
+        // [dot19] Global span on the time dimension (FastIlsTimeGspanOk):
+        // route transits under its own matrices.
+        if (dim->global_span_cost_coefficient() != 0) {
+          if (dims->gspan != nullptr) return false;
+          dims->gspan = dim;
+        }
         continue;
       }
       return false;
@@ -237,7 +243,16 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
     // such dimension; it takes the length slot only if its bounds can be
     // reached (a second length limit is not handled).
     if (dim->global_span_cost_coefficient() != 0) {
-      if (dims->gspan != nullptr || !IsLengthFastIlsDimension(model, dim)) {
+      if (dims->gspan != nullptr) return false;
+      // [dot19] On a capacity dimension: the route load (start cumul 0, zero
+      // slacks), checked as a capacity.
+      if (dim->IsUnary()) {
+        if (!IsCapacityFastIlsDimension(model, dim)) return false;
+        dims->capacity.push_back(dim);
+        dims->gspan = dim;
+        continue;
+      }
+      if (!IsLengthFastIlsDimension(model, dim)) {
         return false;
       }
       dims->gspan = dim;

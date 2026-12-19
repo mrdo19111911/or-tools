@@ -95,6 +95,9 @@
         tc_s_.resize(n + 2);
         tc_l_.resize(n + 2);
         tc_seq_.reserve(n + 2);
+        for (auto* x : {&t19_lo_, &t19_c_, &t19_s_, &t19_l_, &t19_kp_, &t19_kw_}) {
+          x->resize(n + 8);  // [dot19]
+        }
       }
       // [patch brk] Driver breaks ([dot12] with span costs, see TimeCostOf).
       brk_ = d_.has_brk;

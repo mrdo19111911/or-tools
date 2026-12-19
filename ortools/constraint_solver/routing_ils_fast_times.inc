@@ -71,6 +71,7 @@
       const TimeCost t = TimeCostOf(seq_[v].data(), seq_[v].size(), v);
       tcost_[v] = t.cost;
       twlo_[v] = t.wlo;
+      if (t.bad) tbad_[v] = 1;  // [dot19]
     }
     // [patch brk] es_/ls_ ignore the breaks (a relaxation: their O(1) check
     // is a necessary condition); bE_/bL_/bR_ hold the exact break schedule.
@@ -89,6 +90,7 @@
       const TimeCost t = TimeCostOf(seq_[v].data(), seq_[v].size(), v);
       tcost_[v] = t.cost;
       twlo_[v] = t.wlo;
+      if (t.bad) tbad_[v] = 1;  // [dot19]
     }
     if (d_.brk_class[v] < 0) return;
     const bool ok =

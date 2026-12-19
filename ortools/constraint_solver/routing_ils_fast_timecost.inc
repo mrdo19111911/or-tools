@@ -19,10 +19,12 @@
   struct TimeCost {
     int64_t cost = 0;
     int64_t wlo = 0;
+    bool bad = false;  // [dot19] no feasible schedule (TimeCost19)
   };
   TimeCost TimeCostOf(const int* s, int len, int w) {
     TimeCost r;
     if (len == 0) return r;
+    if (d_.has_x19) [[unlikely]] return TimeCost19(s, len, w);  // [dot19]
     if (d_.has_mtw) [[unlikely]] {  // [dot17] gaps: routing_ils_fast_gapsched.inc
       if (RouteHasGap(s, len)) return GapTimeCost(s, len, w);
     }
@@ -106,7 +108,8 @@
   // [patch soft] Same time costs for the same visits.
   bool SameTimeCost(int v, int w) const {
     return SameTimes(v, w) && d_.wage[v] == d_.wage[w] &&
-           d_.tsmax[v] == d_.tsmax[w];
+           d_.tsmax[v] == d_.tsmax[w] &&
+           (!d_.has_x19 || d_.x19_class[v] == d_.x19_class[w]);  // [dot19]
   }
   // [patch soft] Time cost of route v if served by vehicle w.
   int64_t RouteTimeCostFor(int v, int w) {
@@ -117,10 +120,13 @@
   // (current time cost tc, earliest-schedule waiting wlo, wage) when visits
   // are inserted with a total change of transit time dt (all insertion
   // detours >= 0 iff nonneg): the waiting drops by at most min(dt, wlo),
-  // lateness never drops; otherwise only "the cost stays >= 0".
-  static int64_t TimeDropBound(int64_t tc, int64_t wlo, int64_t wage,
-                               int64_t dt, bool nonneg) {
-    if (!nonneg) return tc;
+  // lateness never drops; otherwise only "the cost stays >= 0". [dot19]
+  // [dot19] Early costs keep it (the new optimal schedule without the
+  // insertion is one of the old route with the same visit times); waiting
+  // limits do not (that removal may break one): tc.
+  int64_t TimeDropBound(int64_t tc, int64_t wlo, int64_t wage, int64_t dt,
+                        bool nonneg) const {
+    if (!nonneg || d_.has_wmax) return tc;
     return std::min(tc, wage * std::min(dt, wlo));
   }
   // [patch md] Earliest / latest start times of the visits s served by
@@ -167,6 +173,7 @@
   // True if the visits s can be served by vehicle w (time windows only).
   bool TimeFits(const std::vector<int>& s, int w) const {
     if (BrkOf(w) != nullptr) return BreakFits(s.data(), s.size(), w);
+    if (d_.has_x19 && TimeCost19(s.data(), s.size(), w).bad) return false;
     if (!SpanFits(s.data(), s.size(), w)) return false;  // [dot13] (cold)
     const int n = d_.m + 1;
     const int64_t* tt = d_.Tt(d_.time_class[w]);

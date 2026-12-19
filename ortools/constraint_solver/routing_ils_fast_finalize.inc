@@ -77,7 +77,7 @@ void FinalizeFastIlsData(FastIlsData* d) {
     bool any = false;
     for (const int64_t w : d->wage) any |= w > 0;
     for (int a = 1; a < n; ++a) any |= d->late[a] > 0;
-    d->has_tcost = any;
+    d->has_tcost = any || d->has_x19;  // [dot19]
   }
   if (!d->has_tcost) {
     for (auto* x : {&d->wage, &d->tsmax, &d->soft, &d->late}) x->clear();
@@ -192,7 +192,8 @@ void FinalizeFastIlsData(FastIlsData* d) {
       }
       // [patch soft]
       if (d->has_tcost &&
-          (d->wage[w] != d->wage[v] || d->tsmax[w] != d->tsmax[v])) {
+          (d->wage[w] != d->wage[v] || d->tsmax[w] != d->tsmax[v] ||
+           (d->has_x19 && d->x19_class[w] != d->x19_class[v]))) {  // [dot19]
         continue;
       }
       // [patch md]

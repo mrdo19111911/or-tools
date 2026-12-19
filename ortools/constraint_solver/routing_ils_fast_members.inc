@@ -89,6 +89,9 @@
   bool tc_ = false;
   std::vector<int64_t> tcost_, twlo_, bak_tcost_, bak_twlo_;
   std::vector<int64_t> tc_c_, tc_s_, tc_l_;
+  // [dot19] Scratch of TimeCost19 / TimeCostDp (const evaluators).
+  mutable std::vector<int64_t> t19_lo_, t19_c_, t19_s_, t19_l_, t19_kp_, t19_kw_;
+  mutable FastIlsSlope slope_;
   std::vector<int> tc_seq_;
   FastIlsBrkSpan bsp_;  // [dot12] time costs with breaks (BrkTimeCost)
   // [dot18] breaks + lateness / duration limit ([dot18b] FastIlsBrkDp;

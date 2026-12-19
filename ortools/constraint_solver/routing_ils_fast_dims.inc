@@ -182,11 +182,8 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
   if (dim->HasBreakConstraints() && !FastIlsBreaksSupported(model, dim)) {
     return false;
   }
-  if (dim->HasSoftSpanUpperBounds()) return false;
-  if (dim->HasQuadraticCostSoftSpanUpperBounds()) return false;
   if (dim->HasPickupToDeliveryLimits()) return false;
   if (!dim->GetNodePrecedences().empty()) return false;
-  if (dim->global_span_cost_coefficient() != 0) return false;
   int64_t cap_min = std::numeric_limits<int64_t>::max();
   int64_t cap_max = 0;
   for (const int64_t c : dim->vehicle_capacities()) {
@@ -194,6 +191,12 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
     cap_max = std::max(cap_max, c);
   }
   if (cap_min < 0) return false;
+  // [dot19] Early arrival, start / end soft bounds, overtime, waiting limits
+  // and cost (routing_ils_fast_dims19.inc), global span.
+  bool x19 = false, early = false;
+  if (!FastIlsTime19Ok(model, dim, cap_max, &x19, &early)) return false;
+  if (!FastIlsTimeGspanOk(model, dim, x19)) return false;
+  (void)early;
   auto contiguous = [](const IntVar* var) {
     return var->Size() == static_cast<uint64_t>(var->Max() - var->Min() + 1);
   };
@@ -207,18 +210,14 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
     // [patch soft] Span cost (wage over the route duration, waiting
     // included): the departure time is then optimized by the fast path.
     if (dim->GetSpanCostCoefficientForVehicle(v) < 0) return false;
-    if (dim->GetSlackCostCoefficientForVehicle(v) != 0) return false;
     const int64_t cap = dim->vehicle_capacities()[v];
     const IntVar* start_cumul = dim->CumulVar(model.Start(v));
     const IntVar* end_cumul = dim->CumulVar(model.End(v));
     if (!contiguous(start_cumul) || !contiguous(end_cumul)) return false;
-    // [patch soft] No soft bound on the route start / end, and with a span
-    // cost the end cumul must not force waiting at the end.
-    if (dim->HasCumulVarSoftUpperBound(model.Start(v)) ||
-        dim->HasCumulVarSoftUpperBound(model.End(v))) {
-      return false;
-    }
-    if (dim->GetSpanCostCoefficientForVehicle(v) > 0 &&
+    // [patch soft] With a span cost the end cumul must not force waiting at
+    // the end ([dot19] unless handled with the extra time costs).
+    // [dot19] Both handled with the extra time costs.
+    if (!x19 && dim->GetSpanCostCoefficientForVehicle(v) > 0 &&
         end_cumul->Min() > std::max<int64_t>(0, start_cumul->Min())) {
       return false;
     }
@@ -241,7 +240,6 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
         dim->GetCumulVarSoftUpperBoundCoefficient(i) < 0) {
       return false;
     }
-    if (dim->HasCumulVarSoftLowerBound(i)) return false;
     timed |= dim->HasCumulVarSoftUpperBound(i);
     if (i < static_cast<int64_t>(dim->forbidden_intervals().size()) &&
         dim->forbidden_intervals()[i].NumIntervals() > 0) {
@@ -250,7 +248,7 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
   }
   for (int64_t i = 0; i < size; ++i) {
     const IntVar* slack = dim->SlackVar(i);
-    if (slack->Min() != 0 || slack->Max() < cap_max) return false;
+    if (slack->Min() != 0 || (!x19 && slack->Max() < cap_max)) return false;
     if (model.IsStart(i)) continue;
     const IntVar* cumul = dim->CumulVar(i);
     if (!contiguous(cumul) && timed) {

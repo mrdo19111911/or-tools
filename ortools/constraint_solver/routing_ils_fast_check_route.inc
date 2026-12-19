@@ -29,6 +29,12 @@ void FastIlsCheckTimeCost(const RoutingModel& model,
     tr.push_back(td->GetTransitValue(q, i, v));
     q = i;
   }
+  int64_t tc19 = 0;  // [dot19] CP's route scheduling LP
+  if (FastIlsCheckTime19(model, td, v, path, &tc19, problems)) {
+    tc_total += tc19;
+    cost = CapAdd(cost, tc19);
+    return;
+  }
   // (vehicle_break_intervals_ is only sized once breaks are set.)
   if (td->HasBreakConstraints() &&
       !td->GetBreakIntervalsOfVehicle(v).empty()) {

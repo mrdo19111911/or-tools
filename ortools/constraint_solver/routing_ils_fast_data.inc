@@ -81,6 +81,23 @@ struct FastIlsData {
   bool has_sub = false;
   std::vector<int64_t> sub, sdep;
   std::vector<int64_t> soft, late;   // per node
+  // [dot19] Extra time costs (has_x19, implies has_tcost; see
+  // routing_ils_fast_tcost19.inc): wage[v] is then span + slack cost
+  // coefficient (the cost of a unit of waiting). Per node: early[c] x
+  // max(0, elo[c] - start of c) (soft lower bound), wmax[c] the largest
+  // waiting after c (slack max; kFastIlsInfinity: none). Per vehicle: the
+  // start / end soft bounds (coefficient 0: none), emin the end cumul min,
+  // wmax0 the largest waiting at the start, ot_b / ot_c the overtime
+  // (soft span upper bound, ot_c x max(0, span - ot_b)), x19_class the
+  // class of these values (vehicles of one class have the same ones).
+  // has_early: some cost decreasing in a visit / end time (early[c] > 0 or
+  // e_loc > 0): the route schedule is then a dynamic program (TimeCostDp).
+  bool has_x19 = false, has_early = false, has_wmax = false, has_ot = false;
+  std::vector<int64_t> elo, early, wmax;               // per node
+  std::vector<int64_t> s_lo, s_loc, s_up, s_upc;       // per vehicle
+  std::vector<int64_t> e_lo, e_loc, e_up, e_upc;       // per vehicle
+  std::vector<int64_t> emin, wmax0, ot_b, ot_c;        // per vehicle
+  std::vector<int> x19_class;                          // per vehicle
   // [patch brk] Driver breaks (has_brk, implies has_tw; [dot12] with has_tcost
   // brk_class[v] is the break class of vehicle v (-1: no break), brk[cls]
   // its breaks, visit transits, start / end cumul bounds (FastIlsBreaks;

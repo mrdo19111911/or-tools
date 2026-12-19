@@ -40,6 +40,7 @@
 #include "ortools/constraint_solver/constraint_solver.h"
 #include "ortools/constraint_solver/routing.h"
 #include "ortools/constraint_solver/routing_ils.pb.h"
+#include "ortools/constraint_solver/routing_lp_scheduling.h"
 #include "ortools/constraint_solver/routing_parameters.pb.h"
 #include "ortools/constraint_solver/routing_search.h"
 #include "ortools/constraint_solver/routing_types.h"
@@ -66,6 +67,7 @@ namespace operations_research {
 #include "ortools/constraint_solver/routing_ils_fast_brk_dp.inc"  // [dot18b]
 #include "ortools/constraint_solver/routing_ils_fast_sub_model.inc"
 #include "ortools/constraint_solver/routing_ils_fast_bd_model.inc"
+#include "ortools/constraint_solver/routing_ils_fast_dims19.inc"  // [dot19]
 #include "ortools/constraint_solver/routing_ils_fast_dims.inc"
 #include "ortools/constraint_solver/routing_ils_fast_dim_kinds.inc"
 #include "ortools/constraint_solver/routing_ils_fast_arcs.inc"
@@ -73,15 +75,18 @@ namespace operations_research {
 #include "ortools/constraint_solver/routing_ils_fast_model_checks.inc"
 #include "ortools/constraint_solver/routing_ils_fast_applicable.inc"
 #include "ortools/constraint_solver/routing_ils_fast_data.inc"
+#include "ortools/constraint_solver/routing_ils_fast_slope.inc"  // [dot19]
 #include "ortools/constraint_solver/routing_ils_fast_mtw.inc"
 #include "ortools/constraint_solver/routing_ils_fast_sub.inc"
 #include "ortools/constraint_solver/routing_ils_fast_group.inc"
 #include "ortools/constraint_solver/routing_ils_fast_finalize.inc"
+#include "ortools/constraint_solver/routing_ils_fast_build19.inc"  // [dot19]
 #include "ortools/constraint_solver/routing_ils_fast_build.inc"
 #include "ortools/constraint_solver/routing_ils_fast_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_check_dims.inc"
 #include "ortools/constraint_solver/routing_ils_fast_check_brk.inc"
 #include "ortools/constraint_solver/routing_ils_fast_check_brk_late.inc"  // [dot18]
+#include "ortools/constraint_solver/routing_ils_fast_check19.inc"  // [dot19]
 #include "ortools/constraint_solver/routing_ils_fast_check_route.inc"
 #include "ortools/constraint_solver/routing_ils_fast_check_bd.inc"  // [dot15]
 #include "ortools/constraint_solver/routing_ils_fast_check_model.inc"
