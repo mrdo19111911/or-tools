@@ -283,8 +283,11 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
       d.has_brk = !d.brk.empty();
     }
   }
+  FastIlsBuildStn(model, dims.time, &d);  // [c21]
   FastIlsBuildGroups(model, &d);  // [dot13]
   FastIlsSetLocks(locks, &d);      // [dot14]
+  FastIlsBuildDisj(model, &d);     // [dot20]
+  FastIlsBuildPa(model, &d);       // [dot20 pdalt]
   FinalizeFastIlsData(&d);
   return d;
 }

@@ -61,6 +61,7 @@ FastIlsResult RunFastIls(
   const FastIlsData data = BuildFastIlsData(model);
   if (!data.valid) {
     LOG(WARNING) << "RunFastIls: unsupported model data";
+    result.verify_failed = true;  // CP-based ILS instead
     return result;
   }
   const FastIlsConfig cfg = MakeFastIlsConfig(model, parameters, seed);
@@ -70,6 +71,7 @@ FastIlsResult RunFastIls(
       if (index < 0 || index >= static_cast<int64_t>(data.index_to_local.size()) ||
           data.index_to_local[index] < 0) {
         LOG(WARNING) << "RunFastIls: unexpected index " << index;
+        result.verify_failed = true;  // CP-based ILS instead
         return result;
       }
       routes[v].push_back(data.index_to_local[index]);
@@ -78,6 +80,7 @@ FastIlsResult RunFastIls(
   FastSisrSearch search(data, cfg, seed);
   if (!search.Init(routes)) {
     LOG(WARNING) << "RunFastIls: cannot complete the initial routes";
+    result.verify_failed = true;  // CP-based ILS instead
     return result;
   }
   VLOG(1) << "RunFastIls: m=" << data.m << " T0=" << cfg.t0

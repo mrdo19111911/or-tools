@@ -130,7 +130,7 @@ struct FastIlsData {
   // running load, from 0 at the start, must stay <= capacity), the other
   // dimensions by their route totals.
   bool has_pd = false;
-  std::vector<int> sibling;          // per node (empty when !has_pd)
+  mutable std::vector<int> sibling;        // per node (empty when !has_pd)
   std::vector<char> pd_role;         // per node (empty when !has_pd)
   int run_dim = -1;
   // [patch pdo] Optional pairs (set by Finalize): some pair has penalty[p] >=
@@ -166,6 +166,8 @@ struct FastIlsData {
   // grp[c] = 1 + group of c (0: none); members of group g:
   // grp_mem[grp_first[g] .. grp_first[g + 1]). Empty without groups.
   std::vector<int> grp, grp_first, grp_mem;
+  FastIlsDisj dj;  // [dot20] routing_ils_fast_disj_data.inc
+  FastIlsPdAlt pa;  // [dot20 pdalt] routing_ils_fast_pdalt_data.inc
   // [dot14] Locks (routing_ils_fast_locks.inc): lock[v] = the locked first
   // visits of route v, closed[v] = 1 if route v is exactly lock[v]. Empty
   // without locks.
@@ -174,6 +176,7 @@ struct FastIlsData {
   // [dot17] Some locked pickup has a free delivery (FastIlsSetLocks): the
   // running load of a route is checked after each recreate.
   bool has_half = false;
+  FastIlsStnData stn;  // [c21] pair time bounds (routing_ils_fast_stn_data.inc)
   std::vector<uint64_t> ibit, ibad;  // per node
   // [patch] False if the data cannot be handled (too many vehicle classes
   // with allowed-vehicle restrictions).

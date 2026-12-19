@@ -182,8 +182,10 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
   if (dim->HasBreakConstraints() && !FastIlsBreaksSupported(model, dim)) {
     return false;
   }
-  if (dim->HasPickupToDeliveryLimits()) return false;
-  if (!dim->GetNodePrecedences().empty()) return false;
+  if (!FastIlsPdLimitDimOk(model, dim) || !FastIlsPrecDimOk(model, dim) ||
+      !FastIlsContraDimOk(model, dim)) {
+    return false;  // [c21]
+  }
   int64_t cap_min = std::numeric_limits<int64_t>::max();
   int64_t cap_max = 0;
   for (const int64_t c : dim->vehicle_capacities()) {

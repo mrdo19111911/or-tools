@@ -29,7 +29,8 @@
     const int n = d_.m + 1;
     const size_t nn = static_cast<size_t>(n) * n;
     const int64_t* lm = d_.len.data();
-    for (const int c : removed_) {
+    for (size_t ri = 0; ri < removed_.size(); ++ri) {
+      const int c = removed_[ri];  // [dot20b] DjCompStep may scan c again
       // [patch pd] Running load of the route at hand (see RebuildLoads):
       // position i is feasible iff sm[i] <= room_run.
       const int64_t* sm = nullptr;
@@ -197,6 +198,17 @@
           }
         }
       }
+      if constexpr (kExt) {  // [dot20] full disjunction, group left out
+        if (dj_any_) [[unlikely]] {
+          const int h = DjPre(c);
+          if (h == 2) return false;
+          if (h == 1) {
+            dropped_now_.push_back(c);
+            continue;
+          }
+          DjCompStart(ri);  // [dot20b]
+        }
+      }
       ScanFresh<kHetero, kTw, kExt, kTc, kBrk>(
           c, cmask, can_open, row_c, col_c, lrow, lcol, trow, tcol, open_c,
           close_c, select_classes, gs_extra, best, best_v, best_pos,
@@ -225,15 +237,25 @@
                                                          &best_pos, &up_w);
         }
       }
+      if constexpr (kExt) {  // [dot20b] cheapest member of a disjunction
+        if (comp_end_ >= 0) [[unlikely]] {
+          const int64_t r = DjCompStep(ri, best_v >= 0 ? best : kFastIlsInfinity);
+          if (r == -2) return false;
+          ri = static_cast<size_t>(r);
+          continue;
+        }
+      }
       if constexpr (kExt) {
         // [patch] Leave an optional visit out when it is cheaper.
         int64_t pc = d_.penalty[c];
         if (forced != -1) [[unlikely]] {  // [dot17] the group decides at once
           pc = forced >= 0 ? -1 : GroupPenalty(c);
         }
+        if (dj_any_) [[unlikely]] pc = DjPc(c, pc);  // [dot20]
         if (pc >= 0 && (best_v < 0 || best > pc ||
                         (forced == -2 && grp_init_drop_))) {
           if (forced == -2) grp_drop_[d_.grp[c] - 1] = rc_stamp_;
+          if (dj_any_) [[unlikely]] DjDropped(c);  // [dot20]
           dropped_now_.push_back(c);
           continue;
         }
@@ -246,6 +268,7 @@
       if (best_v < 0) return false;
       Touch(best_v);
       if constexpr (kExt) {
+        if (dj_any_) [[unlikely]] DjTake(c);  // [dot20]
         used_ += seq_[best_v].empty();
         if (d_.has_allowed) rmask_[best_v] &= d_.class_mask[c];
         if (inc_) imask_[best_v] |= d_.ibit[c];  // [patch inc]

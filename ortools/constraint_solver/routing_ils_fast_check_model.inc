@@ -170,6 +170,7 @@ int FastIlsCheckPairs(const RoutingModel& model, const FastIlsData& data,
     for (const auto& pair : model.GetPickupAndDeliveryPairs()) {
       const int64_t p = pair.pickup_alternatives[0];
       const int64_t q = pair.delivery_alternatives[0];
+      if (FastIlsPaIndex(model, p)) continue;  // [dot20 pdalt] CheckPa
       if (route_of[p] < 0 && route_of[q] < 0) {
         ++pairs_out;
         continue;

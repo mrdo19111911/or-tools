@@ -115,8 +115,9 @@ bool FastIlsPairsSupported(const RoutingModel& model,
   for (const auto& pair : pairs) {
     if (pair.pickup_alternatives.size() != 1 ||
         pair.delivery_alternatives.size() != 1) {
-      *why = "pair with several pickup or delivery alternatives";
-      return false;
+      // [dot20 pdalt] routing_ils_fast_pdalt_model.inc
+      if (!FastIlsPaPairOk(model, pair, sibling, why)) return false;
+      continue;
     }
     const int64_t p = pair.pickup_alternatives[0];
     const int64_t d = pair.delivery_alternatives[0];

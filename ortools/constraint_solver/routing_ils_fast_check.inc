@@ -27,6 +27,7 @@ void FastIlsCheck(const RoutingModel& model, const FastIlsData& data,
   const int span_routes = FastIlsCheckSpans(model, dims, result, problems);
   const int grouped = FastIlsCheckGroups(model, result, problems);
   const int locked = FastIlsCheckLocks(model, result, problems);  // [dot14]
+  FastIlsCheckStn(model, result, problems);  // [c21]
   const int used = x.used;
   const int64_t gs_max = x.gs_max;
   const int64_t tc_total = x.tc_total;
@@ -46,6 +47,7 @@ void FastIlsCheck(const RoutingModel& model, const FastIlsData& data,
               static_cast<long long>(i), visits[i]);
     }
     if (visits[i] > 0) continue;
+    if (FastIlsPaIndex(model, i)) continue;  // [dot20 pdalt] CheckPa
     const int64_t penalty = FastIlsPenalty(model, i);
     if (penalty < 0) {
       ++problems;
@@ -54,6 +56,8 @@ void FastIlsCheck(const RoutingModel& model, const FastIlsData& data,
     }
     cost = CapAdd(cost, std::max<int64_t>(0, penalty));
   }
+  problems += FastIlsCheckDisj(model, visits, &cost);  // [dot20]
+  problems += FastIlsCheckPa(model, result, visits, &cost);  // [dot20 pdalt]
   // [patch bal] Global span cost of every dimension that has one (computed
   // from the model: coefficient x (max end cumul - min start cumul) over
   // the non-empty routes, cumuls fixed by the routes, see above).

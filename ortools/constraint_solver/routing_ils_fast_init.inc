@@ -8,7 +8,12 @@
       pinned = initial;
       PinRoutes(&pinned);
     }
-    const auto& routes = locks_ ? pinned : initial;
+    std::vector<std::vector<int>> pa_routes;  // [dot20 pdalt]
+    if (pa_any_) [[unlikely]] {
+      pa_routes = initial;
+      PaFilterRoutes(&pa_routes);
+    }
+    const auto& routes = locks_ ? pinned : pa_any_ ? pa_routes : initial;
     // [patch] With a limit on the routes the greedy completion may fail for
     // some insertion orders: retry a few times. [dot12] Same with breaks (a
     // blink can skip the only feasible insertion of a visit; with gaps too).
@@ -50,11 +55,13 @@
     std::fill(unserved_flag_.begin(), unserved_flag_.end(), 0);
     for (int c = 1; c <= d_.m; ++c) {
       if (route_of_[c] >= 0) continue;
+      if (pa_any_ && PaDormant(c)) [[unlikely]] continue;  // [dot20 pdalt]
       if (d_.penalty[c] < 0) return false;
       unserved_flag_[c] = 1;
       unserved_.push_back(c);
       pen_ += d_.penalty[c];
     }
+    if (dj_any_ && !DjInitPen()) return false;  // [dot20]
     cost_ += pen_;
     span_ = SpanCost();  // [patch bal]
     cost_ += span_;
@@ -84,6 +91,8 @@
       const uint64_t tA = Tsc();
       bak_used_ = used_;
       Ruin();
+      if (dj_any_) [[unlikely]] DjAfterRuin();  // [dot20]
+      if (pa_any_) [[unlikely]] PaCommit();  // [dot20 pdalt] new log
       const uint64_t tB = Tsc();
       prof_removed_ += removed_.size();
       bool accept = false;
@@ -156,6 +165,7 @@
  private:
   // Loads `routes` and inserts the missing customers greedily (Init).
   bool LoadRoutes(const std::vector<std::vector<int>>& routes) {
+    if (pa_any_) [[unlikely]] PaLoadBegin();  // [dot20 pdalt]
     std::fill(route_of_.begin(), route_of_.end(), -1);
     std::fill(load_.begin(), load_.end(), 0);
     touched_.clear();
@@ -224,6 +234,7 @@
         }
         s.resize(out);
       }
+      if (stn_load_) StnFilterLoad(seq_[v], v);  // [c21]
       if (inc_) {
         // [patch inc] A visit incompatible with an earlier one of the route
         // is left out (with its pair sibling), inserted again by the
@@ -268,5 +279,7 @@
     for (int v = 0; v < d_.num_vehicles; ++v) used_ += !seq_[v].empty();
     if (used_ > max_routes_) return false;
     RebuildActive();
+    if (pa_any_) [[unlikely]] PaLoadReset();  // [dot20 pdalt]
+    if (dj_any_ && !DjLoadReset()) return false;  // [dot20]
     return removed_.empty() || Recreate();
   }

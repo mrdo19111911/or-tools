@@ -168,10 +168,12 @@
     ls[0] = t - tt[next];
     // [dot13] Route duration limit (tables after the P entries of ls).
     if (SubOn(w) && !SpanTables(s.data(), len, w, ls_out)) bad = true;
+    if (stn_on_) bad = StnTimes(s, w, bad, es_out, ls_out);  // [c21]
     return bad;
   }
   // True if the visits s can be served by vehicle w (time windows only).
   bool TimeFits(const std::vector<int>& s, int w) const {
+    if (stn_on_ && !StnFits(s, w)) return false;  // [c21]
     if (BrkOf(w) != nullptr) return BreakFits(s.data(), s.size(), w);
     if (d_.has_x19 && TimeCost19(s.data(), s.size(), w).bad) return false;
     if (!SpanFits(s.data(), s.size(), w)) return false;  // [dot13] (cold)

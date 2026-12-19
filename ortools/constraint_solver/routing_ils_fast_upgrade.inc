@@ -171,6 +171,7 @@
                 }
                 const int64_t ec = d_.UpIf(mtw, c, std::max(es[i] + tcol[prev], d_.open[c]));
                 time_ok = ec <= d_.close[c] && ec + trow[next] <= ls[i + 1];
+                if (time_ok && stn_on_) time_ok = StnInsAt(s, w, ls, i, c);  // [c21]
                 if constexpr (kBrk) {
                   if (time_ok && wbrk) {
                     time_ok = BreakInsertOk(*pbE, *pbL, *pbR, w, i, prev, c,

@@ -67,20 +67,32 @@ namespace operations_research {
 #include "ortools/constraint_solver/routing_ils_fast_brk_dp.inc"  // [dot18b]
 #include "ortools/constraint_solver/routing_ils_fast_sub_model.inc"
 #include "ortools/constraint_solver/routing_ils_fast_bd_model.inc"
+#include "ortools/constraint_solver/routing_ils_fast_pdlimit.inc"  // [c21]
+#include "ortools/constraint_solver/routing_ils_fast_prec.inc"  // [c21]
+#include "ortools/constraint_solver/routing_ils_fast_contra.inc"  // [dot21]
 #include "ortools/constraint_solver/routing_ils_fast_dims19.inc"  // [dot19]
 #include "ortools/constraint_solver/routing_ils_fast_dims.inc"
 #include "ortools/constraint_solver/routing_ils_fast_dim_kinds.inc"
+#include "ortools/constraint_solver/routing_ils_fast_disj_model.inc"  // [dot20]
 #include "ortools/constraint_solver/routing_ils_fast_arcs.inc"
+#include "ortools/constraint_solver/routing_ils_fast_pdalt_model.inc"  // [dot20 pdalt]
 #include "ortools/constraint_solver/routing_ils_fast_locks.inc"
 #include "ortools/constraint_solver/routing_ils_fast_model_checks.inc"
 #include "ortools/constraint_solver/routing_ils_fast_applicable.inc"
+#include "ortools/constraint_solver/routing_ils_fast_disj_data.inc"  // [dot20]
+#include "ortools/constraint_solver/routing_ils_fast_pdalt_data.inc"  // [dot20 pdalt]
+#include "ortools/constraint_solver/routing_ils_fast_stn_data.inc"  // [c21]
 #include "ortools/constraint_solver/routing_ils_fast_data.inc"
 #include "ortools/constraint_solver/routing_ils_fast_slope.inc"  // [dot19]
+#include "ortools/constraint_solver/routing_ils_fast_pdlimit_core.inc"  // [c21]
+#include "ortools/constraint_solver/routing_ils_fast_pdlimit_build.inc"  // [c21]
 #include "ortools/constraint_solver/routing_ils_fast_mtw.inc"
 #include "ortools/constraint_solver/routing_ils_fast_sub.inc"
 #include "ortools/constraint_solver/routing_ils_fast_group.inc"
 #include "ortools/constraint_solver/routing_ils_fast_finalize.inc"
 #include "ortools/constraint_solver/routing_ils_fast_build19.inc"  // [dot19]
+#include "ortools/constraint_solver/routing_ils_fast_disj_build.inc"  // [dot20]
+#include "ortools/constraint_solver/routing_ils_fast_pdalt_build.inc"  // [dot20 pdalt]
 #include "ortools/constraint_solver/routing_ils_fast_build.inc"
 #include "ortools/constraint_solver/routing_ils_fast_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_check_dims.inc"
@@ -91,6 +103,7 @@ namespace operations_research {
 #include "ortools/constraint_solver/routing_ils_fast_check_bd.inc"  // [dot15]
 #include "ortools/constraint_solver/routing_ils_fast_check_model.inc"
 #include "ortools/constraint_solver/routing_ils_fast_check_span.inc"
+#include "ortools/constraint_solver/routing_ils_fast_pdlimit_check.inc"  // [c21]
 #include "ortools/constraint_solver/routing_ils_fast_check.inc"
 #include "ortools/constraint_solver/routing_ils_fast_run.inc"
 #include "ortools/constraint_solver/routing_ils_fast_progress.inc"

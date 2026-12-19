@@ -6,10 +6,12 @@
     int64_t delta = 0;
     for (const int c : dropped_now_) delta += d_.penalty[c];
     for (const int c : pulled_) delta -= d_.penalty[c];
+    if (dj_any_) [[unlikely]] delta += DjDelta();  // [dot20]
     return delta;
   }
   // [patch] Updates the set of left-out visits after an accepted move.
   void CommitUnserved() {
+    if (dj_any_) [[unlikely]] DjCommit();  // [dot20]
     if (pulled_.empty() && dropped_now_.empty()) return;
     for (const int c : pulled_) unserved_flag_[c] = 0;
     for (const int c : dropped_now_) unserved_flag_[c] = 2;

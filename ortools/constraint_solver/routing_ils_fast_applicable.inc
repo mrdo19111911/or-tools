@@ -13,26 +13,9 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
       return false;
     }
   }
-  // [patch] Disjunctions: only single-index ones with max cardinality 1, i.e.
-  // optional visits with a penalty (mandatory if the penalty is negative).
-  // [patch pdo] The same for the indices of pairs (see FastIlsPairsSupported).
-  for (int k = 0; k < model.GetNumberOfDisjunctions(); ++k) {
-    const RoutingModel::DisjunctionIndex disjunction(k);
-    const char* why = nullptr;
-    if (model.GetDisjunctionNodeIndices(disjunction).size() != 1) {
-      why = "disjunction with several indices";
-    } else if (model.GetDisjunctionMaxCardinality(disjunction) != 1) {
-      why = "disjunction max cardinality != 1";
-    } else if (model.GetDisjunctionPenalty(disjunction) > kFastIlsMaxPenalty) {
-      why = "disjunction penalty too large";
-    }
-    if (why != nullptr) {
-      if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
-        fprintf(stderr, "fastils: %s\n", why);
-      }
-      return false;
-    }
-  }
+  // [dot20] Disjunctions, same-activity / ordered activity groups:
+  // routing_ils_fast_disj_model.inc.
+  if (!FastIlsDisjOk(model, sibling)) return false;
   // [patch inc] Visit types: incompatibilities only (FastIlsTypeMasks).
   {
     std::vector<uint64_t> bit, bad;
@@ -47,7 +30,8 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   // [patch pd] Same-vehicle groups: only {pickup, delivery} of a pair (e.g.
   // VehicleVar(p) == VehicleVar(d) added by hand), which the fast path
   // enforces anyway. [dot14] Locks: FastIlsLocksOk (routing_ils_fast_locks.inc).
-  if (!FastIlsLocksAndGroupsOk(model, sibling) || !FastIlsLocksOk(model)) {
+  if (!FastIlsLocksAndGroupsOk(model, sibling) || !FastIlsLocksOk(model) ||
+      !FastIlsDisjLocksOk(model, sibling)) {  // [dot20]
     return false;
   }
   if (model.GetNumberOfSoftSameVehicleConstraints() != 0) {
@@ -71,13 +55,6 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   int num_customers = 0;
   for (int64_t i = 0; i < size; ++i) {
     if (model.IsStart(i)) continue;
-    // [patch] At most one disjunction per index.
-    if (model.GetDisjunctionIndices(i).size() > 1) {
-      if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
-        fprintf(stderr, "fastils: index in several disjunctions\n");
-      }
-      return false;
-    }
     // [patch md] A forced-inactive index (e.g. a depot node without vehicle)
     // must be optional; it is left out of the fast path (constant penalty).
     if (model.ActiveVar(i)->Max() == 0) {

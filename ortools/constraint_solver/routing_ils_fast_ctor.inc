@@ -199,4 +199,6 @@
     class_stamp_.assign(nv, 0);
     blink_log_ = cfg_.blink_rate > 0 ? std::log1p(-cfg_.blink_rate) : 0.0;
     DrawBlink();
+    DjSetup();  // [dot20]
+    PaSetup();  // [dot20 pdalt]
   }

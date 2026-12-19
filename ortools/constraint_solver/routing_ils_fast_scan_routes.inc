@@ -192,7 +192,8 @@
                 } else if ((!vbrk || BreakInsertOk(bE_[v], bL_[v], bR_[v], v,
                                                    i, prev, c, next)) &&
                            (!vsub || SpanInsertOk(v, i, c, prev, next,
-                                                  tcol[prev], trow[next]))) {
+                                                  tcol[prev], trow[next])) &&
+                           (!stn_on_ || StnInsAt(s, v, ls, i, c))) {  // [c21]
                   best = delta;
                   best_v = v;
                   best_pos = i;

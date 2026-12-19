@@ -122,9 +122,8 @@ bool IsCapacityFastIlsDimension(const RoutingModel& model,
     const auto position = model.GetDeliveryPosition(i);
     if (!position.has_value()) return false;
     const auto& pair = model.GetPickupAndDeliveryPairs()[position->pd_pair_index];
-    if (pair.pickup_alternatives.size() != 1) return false;
-    if (CapAdd(evaluator0(pair.pickup_alternatives[0]), evaluator0(i)) < 0) {
-      return false;
+    for (const int64_t p : pair.pickup_alternatives) {  // [dot20 pdalt]
+      if (CapAdd(evaluator0(p), evaluator0(i)) < 0) return false;
     }
   }
   return true;

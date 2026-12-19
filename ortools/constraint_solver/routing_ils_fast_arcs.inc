@@ -162,6 +162,7 @@ bool FastIlsVehicleAllowed(const RoutingModel& model, int v, int64_t i) {
 int64_t FastIlsPenalty(const RoutingModel& model, int64_t i) {
   const auto& disjunctions = model.GetDisjunctionIndices(i);
   if (disjunctions.empty() || model.ActiveVar(i)->Min() == 1) return -1;
+  if (FastIlsDisjMultiIndex(model, i)) return 0;  // [dot20] see dj
   const int64_t penalty = model.GetDisjunctionPenalty(disjunctions[0]);
   return penalty < 0 ? -1 : penalty;
 }

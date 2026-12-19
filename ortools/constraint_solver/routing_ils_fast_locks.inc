@@ -181,4 +181,41 @@ bool FastIlsLocksOk(const RoutingModel& model) {
   return FastIlsWhy(why);
 }
 
+// [dot20] FastIlsIsApplicable: multi disjunctions, same-activity groups and
+// pairs with alternatives are not combined with locks / same-vehicle groups
+// (FastIlsBuildDisj, FastIlsBuildPa refuse them too; refusing here lets the
+// CP-based ILS run instead of returning the first solution).
+bool FastIlsDisjLocksOk(const RoutingModel& model,
+                        const std::vector<int64_t>& sibling) {
+  bool dj = false, pa = false;
+  for (int k = 0; k < model.GetNumberOfDisjunctions() && !dj; ++k) {
+    dj = FastIlsDisjMultiK(model, k);
+  }
+  for (int g = 0; g < model.GetSameActivityGroupsCount() && !dj; ++g) {
+    const std::vector<int>& idx = model.GetSameActivityIndicesOfGroup(g);
+    dj = idx.size() >= 2 && !FastIlsSaIsPair(idx, sibling);
+  }
+  for (const auto& pair : model.GetPickupAndDeliveryPairs()) {
+    pa |= pair.pickup_alternatives.size() > 1 ||
+          pair.delivery_alternatives.size() > 1;
+  }
+  if (!dj && !pa) return true;
+  FastIlsLocks lk;
+  const char* why = nullptr;
+  if (FastIlsReadLocks(model, &lk, &why) && lk.any) {
+    return FastIlsWhy(dj ? "disjunctions of several indices or same-activity "
+                           "groups with locks"
+                         : "pickup and delivery alternatives with locks");
+  }
+  if (!dj) return true;
+  for (int64_t i = 0; i < model.Size(); ++i) {
+    if (model.IsStart(i) || model.IsPickup(i) || model.IsDelivery(i)) continue;
+    if (model.GetSameVehicleIndicesOfIndex(i).size() > 1) {
+      return FastIlsWhy("disjunctions of several indices or same-activity "
+                        "groups with same-vehicle groups");
+    }
+  }
+  return true;
+}
+
 }  // namespace

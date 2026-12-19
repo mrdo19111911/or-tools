@@ -487,6 +487,10 @@ cc_library(
         "routing_ils_fast_data.inc",
         "routing_ils_fast_dim_kinds.inc",
         "routing_ils_fast_dims.inc",
+        "routing_ils_fast_disj.inc",
+        "routing_ils_fast_disj_build.inc",
+        "routing_ils_fast_disj_data.inc",
+        "routing_ils_fast_disj_model.inc",
         "routing_ils_fast_dims19.inc",
         "routing_ils_fast_check19.inc",
         "routing_ils_fast_build19.inc",
@@ -503,6 +507,19 @@ cc_library(
         "routing_ils_fast_locks.inc",
         "routing_ils_fast_members.inc",
         "routing_ils_fast_model_checks.inc",
+        "routing_ils_fast_sameact.inc",
+        "routing_ils_fast_pdalt.inc",
+        "routing_ils_fast_pdalt_build.inc",
+        "routing_ils_fast_pdalt_data.inc",
+        "routing_ils_fast_pdalt_model.inc",
+        "routing_ils_fast_stn_data.inc",  # [c21]
+        "routing_ils_fast_pdlimit.inc",  # [c21]
+        "routing_ils_fast_prec.inc",  # [c21]
+        "routing_ils_fast_contra.inc",  # [dot21]
+        "routing_ils_fast_pdlimit_core.inc",  # [c21]
+        "routing_ils_fast_pdlimit_build.inc",  # [c21]
+        "routing_ils_fast_pdlimit_check.inc",  # [c21]
+        "routing_ils_fast_pdlimit_search.inc",  # [c21]
         "routing_ils_fast_pair.inc",
         "routing_ils_fast_progress.inc",
         "routing_ils_fast_pair_eval.inc",

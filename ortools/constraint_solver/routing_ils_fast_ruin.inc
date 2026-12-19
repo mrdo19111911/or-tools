@@ -85,6 +85,7 @@
     }
     // [patch] Left-out visits pulled by the ruin stay out.
     for (const int c : pulled_) route_of_[c] = -1;
+    if (pa_any_) [[unlikely]] PaRevert();  // [dot20 pdalt]
   }
   void RemoveCustomer(int v, int c) {
     route_of_[c] = -1;

@@ -54,6 +54,10 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_scan_apply.inc"
 #include "ortools/constraint_solver/routing_ils_fast_lock_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_members.inc"
+#include "ortools/constraint_solver/routing_ils_fast_pdlimit_search.inc"  // [c21]
+#include "ortools/constraint_solver/routing_ils_fast_disj.inc"  // [dot20]
+#include "ortools/constraint_solver/routing_ils_fast_sameact.inc"  // [dot20]
+#include "ortools/constraint_solver/routing_ils_fast_pdalt.inc"  // [dot20 pdalt]
 };
 #undef ORT_FAST_INLINE
 #undef ORT_FAST_LAMBDA_INLINE

@@ -172,6 +172,7 @@
     dropped_now_.clear();
     ++rc_stamp_;  // [dot17]
     if (!d_.grp.empty()) grp_drop_.resize(d_.grp_first.size(), 0);
+    if (dj_any_) [[unlikely]] DjBegin();  // [dot20]
     bool ok;
     if (tc_ && brk_) {
       // [dot12] Time costs (span costs only) with breaks.
@@ -239,6 +240,7 @@
                     : RecreateScan<true, false, false>();
     }
     if (!ok) return false;
+    if (dj_any_ && !DjEnd()) [[unlikely]] return false;  // [dot20]
     if (d_.has_limit) {
       // A ruin can lengthen a route when lengths violate the triangle
       // inequality; insertions never break a limit by themselves.

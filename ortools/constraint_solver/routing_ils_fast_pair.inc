@@ -27,6 +27,9 @@
   template <bool kTw, bool kTc = false, bool kBrk = false, bool kGs = false,
             bool kPol = false>
   bool InsertPair(int p) {
+    if (pa_any_ && d_.pa.Is(p)) [[unlikely]] {  // [dot20 pdalt]
+      return PaInsertPair<kTw, kTc, kBrk, kGs, kPol>(p);
+    }
     const int q = d_.sibling[p];
     const int n = d_.m + 1;
     const int nd = d_.num_dims;

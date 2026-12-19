@@ -90,6 +90,7 @@
   // [dot16] InsertPairEval: duration limit and interbreak checks of route v
   // with c at gap i and c2 at gap j >= i (SpanInsertedOk arguments).
   bool PairRouteOk(int v, int i, int c, int j, int c2) {
+    if (stn_on_ && !StnPairOk(v, i, c, j, c2)) return false;  // [c21]
     if (!SpanInsertedOk(v, i, c, j, c2)) return false;
     // Only in the second round of Init (every plain attempt failed): else
     // the insertion marks the route tbad_ as before (with the check on, the
