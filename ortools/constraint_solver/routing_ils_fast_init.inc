@@ -17,7 +17,8 @@
     // [patch] With a limit on the routes the greedy completion may fail for
     // some insertion orders: retry a few times. [dot12] Same with breaks (a
     // blink can skip the only feasible insertion of a visit; with gaps too).
-    const int attempts = ext_ || brk_ || d_.has_mtw ? 20 : 1;  // [dot12] mtw
+    const int attempts =
+        ext_ || brk_ || d_.has_mtw || res_on_ ? 20 : 1;  // [dot12] mtw [d22b]
     bool ok = false;
     // [dot16] Pairs with an interbreak rule: if every attempt fails, a second
     // round checks the rule for each pair insertion (PairRouteOk).
@@ -28,7 +29,8 @@
         // [patch inc] Every other attempt inserts the visits grouped by type,
         // most constrained types first (see SortRemoved).
         type_order_ = inc_ && attempt % 2 == 1;
-        ok = LoadRoutes(routes);
+        ok = LoadRoutes(routes) &&  // [d22b] prefer routes that fit
+             (!res_on_ || attempt + 1 == attempts || ResInit());
       }
     }
     type_order_ = false;
@@ -56,6 +58,7 @@
     for (int c = 1; c <= d_.m; ++c) {
       if (route_of_[c] >= 0) continue;
       if (pa_any_ && PaDormant(c)) [[unlikely]] continue;  // [dot20 pdalt]
+      if (rl_on_ && d_.rl.Is(c)) [[unlikely]] continue;  // [d22c]
       if (d_.penalty[c] < 0) return false;
       unserved_flag_[c] = 1;
       unserved_.push_back(c);
@@ -66,6 +69,7 @@
     span_ = SpanCost();  // [patch bal]
     cost_ += span_;
     RebuildActive();
+    if (res_on_ && !ResStart()) return false;  // [d22b]
     best_cost_ = cost_;
     best_seq_ = seq_;
     return true;
@@ -98,7 +102,8 @@
       bool accept = false;
       int64_t new_cost = cost_;
       int64_t new_span = span_;
-      const bool recreated = Recreate();
+      bool recreated = Recreate();
+      if (recreated && res_on_ && !ResOk()) recreated = false;  // [d22b]
       const uint64_t tC = Tsc();
       prof_ruin_ += tB - tA;
       prof_recreate_ += tC - tB;
@@ -109,6 +114,7 @@
           new_cost += rcost_[v] - bak_cost_[v];
         }
         if (ext_) new_cost += PenaltyDelta();
+        if (res_on_) new_cost += res_pen_delta_;  // [d22b] repair search
         if (gs_) {
           // [patch bal] Exact global span of the new routes.
           new_span = SpanCost();
@@ -119,6 +125,7 @@
         accept = static_cast<double>(new_cost) < threshold;
       }
       if (accept) {
+        if (res_on_) ResCommit();  // [d22b]
         if (ext_) CommitUnserved();
         cost_ = new_cost;
         span_ = new_span;
@@ -133,6 +140,7 @@
           best_seq_ = seq_;
         }
       } else {
+        if (res_on_) ResUndo();  // [d22b]
         Revert();
         used_ = bak_used_;
         if (!opened_.empty()) {
@@ -235,6 +243,7 @@
         s.resize(out);
       }
       if (stn_load_) StnFilterLoad(seq_[v], v);  // [c21]
+      if (tdt_on_ && !stn_load_) StnFilterLoad(seq_[v], v);  // [d22a]
       if (inc_) {
         // [patch inc] A visit incompatible with an earlier one of the route
         // is left out (with its pair sibling), inserted again by the
@@ -276,6 +285,7 @@
     for (int c = 1; c <= d_.m; ++c) {
       if (route_of_[c] < 0) removed_.push_back(c);
     }
+    if (rl_on_) [[unlikely]] RlLoad();  // [d22c]
     for (int v = 0; v < d_.num_vehicles; ++v) used_ += !seq_[v].empty();
     if (used_ > max_routes_) return false;
     RebuildActive();

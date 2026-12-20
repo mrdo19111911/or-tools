@@ -169,6 +169,15 @@ std::vector<std::pair<IntervalVar*, int64_t>> FastIlsBreakHints(
     const RoutingModel& model,
     const std::vector<std::vector<int64_t>>& routes);
 
+// [d22b] Resource variables of `assignment` for `routes` (as
+// FastIlsResult::routes): the used routes of the vehicles that need a
+// resource get distinct fitting resources of group 0 (matching), the other
+// vehicles -1. False (nothing set) if there is no such assignment. Used by
+// the restores of the fast path (the ILS does not set these variables).
+bool FastIlsSetResourceVars(const RoutingModel& model,
+                            const std::vector<std::vector<int64_t>>& routes,
+                            Assignment* assignment);
+
 // [dot13] Progress of the fast path of `model` (kept outside RoutingModel):
 // `callback(cost, iterations, seconds)` is called when the fast path has a
 // better solution (at most every 200 ms, and once at the end if the last best

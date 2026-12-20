@@ -512,7 +512,25 @@ cc_library(
         "routing_ils_fast_pdalt_build.inc",
         "routing_ils_fast_pdalt_data.inc",
         "routing_ils_fast_pdalt_model.inc",
+        "routing_ils_fast_reload.inc",  # [d22c]
+        "routing_ils_fast_reload_build.inc",  # [d22c]
+        "routing_ils_fast_reload_check.inc",  # [d22c]
+        "routing_ils_fast_reload_data.inc",  # [d22c]
+        "routing_ils_fast_reload_ins.inc",  # [d22c]
+        "routing_ils_fast_reload_model.inc",  # [d22c]
+        "routing_ils_fast_reload_ok.inc",  # [d22c]
+        "routing_ils_fast_res_build.inc",
+        "routing_ils_fast_res_data.inc",
+        "routing_ils_fast_res_model.inc",
+        "routing_ils_fast_res_restore.inc",
+        "routing_ils_fast_res_assign.inc",  # [merge22]
+        "routing_ils_fast_res_search.inc",
         "routing_ils_fast_stn_data.inc",  # [c21]
+        "routing_ils_fast_tdt_build.inc",  # [d22a]
+        "routing_ils_fast_tdt_check.inc",  # [d22a]
+        "routing_ils_fast_tdt_data.inc",  # [d22a]
+        "routing_ils_fast_tdt_model.inc",  # [d22a]
+        "routing_ils_fast_tdt_search.inc",  # [d22a]
         "routing_ils_fast_pdlimit.inc",  # [c21]
         "routing_ils_fast_prec.inc",  # [c21]
         "routing_ils_fast_contra.inc",  # [dot21]

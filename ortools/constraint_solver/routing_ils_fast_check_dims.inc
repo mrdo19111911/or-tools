@@ -111,6 +111,7 @@ void FastIlsCheckDims(const RoutingModel& model, const FastIlsData& data,
       }
     }
     if (dim->SlackVar(model.Start(v))->Max() == 0 &&
+        !FastIlsReloadReset(data, dims, dim) &&  // [d22c]
         !(dim == dims.time && data.has_x19)) {  // [dot19] check19
       // [patch pd] Running cumul (no slack) from 0 against the cumul
       // ranges and the vehicle capacity at every visit (negative demands

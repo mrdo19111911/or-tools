@@ -110,6 +110,9 @@ FastIlsResult RunFastIls(
   std::function<bool(int64_t, int64_t)> model_poll;
   if (poll || verify) {
     model_poll = [&](int64_t cost, int64_t iterations) {
+      // [merge22] Resource repair still on: the cost has its penalty and the
+      // routes are not a solution yet (neither reported nor verified).
+      if (search.res_failed()) return true;
       if (poll && !poll(CapAdd(cost, data.cost_offset), iterations)) {
         return false;
       }
@@ -135,6 +138,11 @@ FastIlsResult RunFastIls(
     };
   }
   search.Run(time_limit, model_poll);
+  if (search.res_failed()) {  // [d22b] routing_ils_fast_res_search.inc
+    LOG(WARNING) << "RunFastIls: the routes cannot all get a resource";
+    result.verify_failed = true;  // CP-based ILS instead
+    return result;
+  }
   result.cost = CapAdd(search.best_cost(), data.cost_offset);
   result.iterations = search.iterations();
   to_model(search.best_routes(), &result.routes);

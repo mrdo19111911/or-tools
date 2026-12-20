@@ -34,6 +34,7 @@
         cl = colp_[d_.cost_class[v]];
       }
       if (!Fits(v, c) || Blink()) continue;
+      if (tdt_on_ && !TdtFits1(v, c)) continue;  // [d22a]
       int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
       if constexpr (kTc) {
         if (delta < best) delta += TimeCostOf(&c, 1, v).cost;
@@ -132,6 +133,7 @@
     for (int k = 0; k < d_.num_dims; ++k) {
       load_[best_v * d_.num_dims + k] += d_.demand[c * d_.num_dims + k];
     }
+    if (rl_on_) [[unlikely]] RlRebuild(best_v);  // [d22c]
     if (best_fresh) {
       opened_.push_back(best_v);
       ++empty_idx_[d_.vehicle_class[best_v]];

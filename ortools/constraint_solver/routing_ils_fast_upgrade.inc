@@ -58,6 +58,7 @@
           ok = ok && ((rmask_[v] & d_.class_mask[c]) >> cls) & 1;
         }
         if constexpr (kTw) ok = ok && !tbad_[v];
+        if (rl_on_) [[unlikely]] ok = ok && RlUpFits(v, w, c);  // [d22c]
         // [patch pd] Running load: whole route, then per position below.
         const int64_t* sm = nullptr;
         int64_t room_run = 0;
@@ -172,6 +173,7 @@
                 const int64_t ec = d_.UpIf(mtw, c, std::max(es[i] + tcol[prev], d_.open[c]));
                 time_ok = ec <= d_.close[c] && ec + trow[next] <= ls[i + 1];
                 if (time_ok && stn_on_) time_ok = StnInsAt(s, w, ls, i, c);  // [c21]
+                if (time_ok && tdt_on_) time_ok = TdtInsAt(s, w, es, ls, i, c);  // [d22a]
                 if constexpr (kBrk) {
                   if (time_ok && wbrk) {
                     time_ok = BreakInsertOk(*pbE, *pbL, *pbR, w, i, prev, c,

@@ -3689,6 +3689,7 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
           assignment_->SetValue(vehicle_var, index_vehicle[index]);
         }
       }
+      FastIlsSetResourceVars(*this, routes, assignment_);  // [d22b]
       // [dot15] Interbreak rules: break starts of a schedule of the routes
       // fixed first (see FastIlsBreakHints); without them if that fails.
       const auto hints = FastIlsBreakHints(*this, routes);

@@ -27,7 +27,10 @@ void FastIlsCheck(const RoutingModel& model, const FastIlsData& data,
   const int span_routes = FastIlsCheckSpans(model, dims, result, problems);
   const int grouped = FastIlsCheckGroups(model, result, problems);
   const int locked = FastIlsCheckLocks(model, result, problems);  // [dot14]
+  FastIlsCheckReload(model, data, result, problems);  // [d22c]
   FastIlsCheckStn(model, result, problems);  // [c21]
+  FastIlsCheckTdt(model, result, problems);  // [d22a]
+  FastIlsCheckRes(model, result, problems);  // [d22b]
   const int used = x.used;
   const int64_t gs_max = x.gs_max;
   const int64_t tc_total = x.tc_total;

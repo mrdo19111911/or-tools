@@ -85,6 +85,7 @@
     }
     // [patch] Left-out visits pulled by the ruin stay out.
     for (const int c : pulled_) route_of_[c] = -1;
+    if (rl_on_) [[unlikely]] RlRevert();  // [d22c]
     if (pa_any_) [[unlikely]] PaRevert();  // [dot20 pdalt]
   }
   void RemoveCustomer(int v, int c) {
@@ -100,6 +101,7 @@
     removed_.clear();
     emptied_.clear();
     pulled_.clear();
+    rl_taken_.clear();  // [d22c]
     const int non_empty = active_.size();
     if (non_empty == 0 && unserved_.empty()) return;
     ++ruin_stamp_;
@@ -151,6 +153,7 @@
       }
       if (pd_) RemoveSiblings(v);
       if (!d_.grp.empty()) [[unlikely]] RemoveGroupMates(v);  // [dot13]
+      if (rl_on_) [[unlikely]] RlFixRuin(v);  // [d22c]
       RebuildArcs(v);
       if (seq_[v].empty()) {
         emptied_.push_back(v);

@@ -16,6 +16,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   // [dot20] Disjunctions, same-activity / ordered activity groups:
   // routing_ils_fast_disj_model.inc.
   if (!FastIlsDisjOk(model, sibling)) return false;
+  if (!FastIlsReloadOk(model)) return false;  // [d22c]
   // [patch inc] Visit types: incompatibilities only (FastIlsTypeMasks).
   {
     std::vector<uint64_t> bit, bad;
@@ -37,7 +38,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   if (model.GetNumberOfSoftSameVehicleConstraints() != 0) {
     return FastIlsWhy("soft same-vehicle constraints");
   }
-  if (!model.GetResourceGroups().empty()) return FastIlsWhy("resource groups");
+  if (!FastIlsResOk(model)) return false;  // [d22b] routing_ils_fast_res_model.inc
   if (model.GetMaximumNumberOfActiveVehicles() <= 0) {
     return FastIlsWhy("no active vehicle allowed");
   }
@@ -96,7 +97,8 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   for (const RoutingDimension* dim : dims.capacity) {
     const auto& evaluator = dim->GetUnaryTransitEvaluator(0);
     for (int64_t i = 0; i < size; ++i) {
-      if (!model.IsStart(i) && evaluator(i) < 0) {
+      if (!model.IsStart(i) && evaluator(i) < 0 &&
+          !FastIlsReloadNode(model, dim, i)) {  // [d22c]
         ++num_running;
         break;
       }
@@ -117,7 +119,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
         any = true;
         if (tail < 0 || tail >= size || !model.IsPickup(tail) ||
             sibling[tail] != head) {
-          return FastIlsWhy("path precedence other than pickup -> delivery");
+          return FastIlsWhy(FastIlsPrecWhy(model, tail, head));  // [d22c]
         }
       }
     }

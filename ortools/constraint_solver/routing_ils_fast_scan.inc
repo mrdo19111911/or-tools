@@ -36,6 +36,8 @@
       const int64_t* sm = nullptr;
       int64_t room_run = 0;
       int64_t dem_run = 0;
+      const int* rtr = nullptr;  // [d22c] trips of the route (RlSel)
+      const char* rtok = nullptr;
       if constexpr (kPd) {
         if (d_.pd_role[c] == 2) continue;  // inserted with its pickup
         if (d_.pd_role[c] == 1) {
@@ -53,6 +55,7 @@
         if (run_) dem_run = d_.demand[static_cast<size_t>(c) * d_.num_dims + d_.run_dim];
       }
       auto select_run = [&](int v) ORT_FAST_LAMBDA_INLINE {
+        if (kExt && rl_on_) [[unlikely]] RlSel(v, c, rtr, rtok);  // [d22c]
         if constexpr (kPd) {
           if (run_) {
             sm = smax_[v].data();
@@ -62,6 +65,7 @@
       };
       auto run_ok = [&](int i) ORT_FAST_LAMBDA_INLINE -> bool {
         if constexpr (kPd) return sm == nullptr || sm[i] <= room_run;
+        if constexpr (kExt) return rtok == nullptr || rtok[rtr[i]];  // [d22c]
         return true;
       };
       int64_t best = kFastIlsInfinity;
@@ -237,6 +241,9 @@
                                                          &best_pos, &up_w);
         }
       }
+      if (kExt && rl_on_) [[unlikely]] {  // [d22c] with a new reload
+        RlTryInsert<kTw, kTc>(c, best, best_v, best_pos, up_w);
+      }
       if constexpr (kExt) {  // [dot20b] cheapest member of a disjunction
         if (comp_end_ >= 0) [[unlikely]] {
           const int64_t r = DjCompStep(ri, best_v >= 0 ? best : kFastIlsInfinity);
@@ -272,6 +279,10 @@
         used_ += seq_[best_v].empty();
         if (d_.has_allowed) rmask_[best_v] &= d_.class_mask[c];
         if (inc_) imask_[best_v] |= d_.ibit[c];  // [patch inc]
+      }
+      if (rl_on_ && rl_pick_ >= 0) [[unlikely]] {  // [d22c]
+        RlApply(c, best_v, best_pos);
+        continue;
       }
       ScanApply<kHetero, kTw, kPd, kBrk, kGs>(c, n, best_v, best_pos,
                                              best_fresh, row_c, col_c, lrow,

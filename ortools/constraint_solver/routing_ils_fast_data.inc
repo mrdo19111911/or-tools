@@ -167,6 +167,7 @@ struct FastIlsData {
   // grp_mem[grp_first[g] .. grp_first[g + 1]). Empty without groups.
   std::vector<int> grp, grp_first, grp_mem;
   FastIlsDisj dj;  // [dot20] routing_ils_fast_disj_data.inc
+  FastIlsReload rl;  // [d22c] routing_ils_fast_reload_data.inc
   FastIlsPdAlt pa;  // [dot20 pdalt] routing_ils_fast_pdalt_data.inc
   // [dot14] Locks (routing_ils_fast_locks.inc): lock[v] = the locked first
   // visits of route v, closed[v] = 1 if route v is exactly lock[v]. Empty
@@ -176,7 +177,9 @@ struct FastIlsData {
   // [dot17] Some locked pickup has a free delivery (FastIlsSetLocks): the
   // running load of a route is checked after each recreate.
   bool has_half = false;
+  FastIlsRes res;  // [d22b] shared resources (routing_ils_fast_res_data.inc)
   FastIlsStnData stn;  // [c21] pair time bounds (routing_ils_fast_stn_data.inc)
+  FastIlsTdtData tdt;  // [d22a] time-dependent transits (routing_ils_fast_tdt_data.inc)
   std::vector<uint64_t> ibit, ibad;  // per node
   // [patch] False if the data cannot be handled (too many vehicle classes
   // with allowed-vehicle restrictions).

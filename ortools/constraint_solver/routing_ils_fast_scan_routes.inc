@@ -94,6 +94,7 @@
           const int64_t ec = d_.UpT<kMtw>(c, std::max(d_.tstart[v] + tcol[0], open_c));
           if (ec > close_c || ec + trow[0] > d_.tend[v]) continue;
           if (SubOn(v) && !SpanFits(&c, 1, v)) continue;  // [dot13]
+          if (tdt_on_ && !TdtFits1(v, c)) continue;  // [d22a]
         }
         if (Blink()) continue;
         int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
@@ -193,7 +194,8 @@
                                                    i, prev, c, next)) &&
                            (!vsub || SpanInsertOk(v, i, c, prev, next,
                                                   tcol[prev], trow[next])) &&
-                           (!stn_on_ || StnInsAt(s, v, ls, i, c))) {  // [c21]
+                           (!stn_on_ || StnInsAt(s, v, ls, i, c)) &&  // [c21]
+                           (!tdt_on_ || TdtInsAt(s, v, es, ls, i, c))) {  // [d22a]
                   best = delta;
                   best_v = v;
                   best_pos = i;

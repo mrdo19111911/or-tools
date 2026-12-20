@@ -12,7 +12,8 @@
     // [patch md] Length under the matrix of w.
     ok = ok && (!d_.has_limit || d_.limit[w] >= kFastIlsInfinity ||
                 RouteLenFor(v, w) <= d_.limit[w]) &&
-         RouteAllowed(v, w) && PolicyFits(v, w);  // [patch lifo]
+         RouteAllowed(v, w) && PolicyFits(v, w) &&  // [patch lifo]
+         (!rl_on_ || RlRouteFits(v, w));  // [d22c]
     if (ok && tw_ && !SameTimes(v, w)) ok = TimeFits(seq_[v], w);
     return ok;
   }

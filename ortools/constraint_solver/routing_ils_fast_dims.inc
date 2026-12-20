@@ -208,7 +208,7 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
   // costs and span upper bounds: GapScan.
   bool timed = dim->HasBreakConstraints();
   for (int v = 0; v < num_vehicles; ++v) {
-    if (dim->vehicle_to_cumul_dependent_class(v) != -1) return false;
+    if (v == 0 && !FastIlsTdtDimOk(model, dim)) return false;  // [d22a]
     // [patch soft] Span cost (wage over the route duration, waiting
     // included): the departure time is then optimized by the fast path.
     if (dim->GetSpanCostCoefficientForVehicle(v) < 0) return false;

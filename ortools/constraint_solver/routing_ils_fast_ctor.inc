@@ -201,4 +201,5 @@
     DrawBlink();
     DjSetup();  // [dot20]
     PaSetup();  // [dot20 pdalt]
+    RlSetup();  // [d22c]
   }

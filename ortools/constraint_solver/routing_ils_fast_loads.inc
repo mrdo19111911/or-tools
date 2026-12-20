@@ -97,6 +97,7 @@
     if (tw_) RebuildTimes(v, brk_full);
     if (run_) RebuildLoads(v);
     if (pol_) RebuildPolicy(v);  // [patch lifo]
+    if (rl_on_) [[unlikely]] RlRebuild(v);  // [d22c]
     const std::vector<int>& s = seq_[v];
     if (d_.has_allowed) {
       uint64_t mask = ~uint64_t{0};

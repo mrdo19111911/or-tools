@@ -65,6 +65,7 @@ bool IsPlainFastIlsDimension(const RoutingModel& model,
   }
   for (int64_t i = 0; i < size; ++i) {
     if (model.IsStart(i)) continue;
+    if (FastIlsReloadNode(model, dim, i)) continue;  // [d22c]
     if (dim->SlackVar(i)->Max() != 0 || dim->SlackVar(i)->Min() != 0) {
       return false;
     }
@@ -118,6 +119,7 @@ bool IsCapacityFastIlsDimension(const RoutingModel& model,
   for (int64_t i = 0; i < size; ++i) {
     if (model.IsStart(i)) continue;
     if (evaluator0(i) >= 0) continue;
+    if (FastIlsReloadNode(model, dim, i)) continue;  // [d22c]
     if (!model.IsDelivery(i)) return false;
     const auto position = model.GetDeliveryPosition(i);
     if (!position.has_value()) return false;
