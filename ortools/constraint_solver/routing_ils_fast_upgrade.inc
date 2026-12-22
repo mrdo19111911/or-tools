@@ -36,6 +36,8 @@
       if (len == 0 || Pinned(v)) continue;  // [dot14]
       // [patch inc] Incompatible visit types on route v.
       if (inc_ && (d_.ibad[c] & imask_[v]) != 0) continue;
+      const char* rtu = nullptr;  // [d23a] gaps of route v for c
+      if (rt_on_) [[unlikely]] rtu = RtSel(v, c, rt_oku_);
       const int cls_v = d_.vehicle_class[v];
       int64_t cur = d_.fixed[v] + CostUnder(v, d_.cost_class[v]);
       if constexpr (kTc) cur += tcost_[v];
@@ -55,7 +57,7 @@
           ok &= load_[v * nd + k] + dem_c[k] <= d_.capacity[w * nd + k];
         }
         if (d_.has_allowed) {
-          ok = ok && ((rmask_[v] & d_.class_mask[c]) >> cls) & 1;
+          ok = ok && ((rmask_[v] & d_.class_mask[c]) >> d_.md.cbit[cls]) & 1;  // [d23c]
         }
         if constexpr (kTw) ok = ok && !tbad_[v];
         if (rl_on_) [[unlikely]] ok = ok && RlUpFits(v, w, c);  // [d22c]
@@ -68,6 +70,7 @@
             sm = smax_[v].data();
             room_run = cap_r - dem_c[d_.run_dim];
             ok = ok && sm[0] <= cap_r;
+            if (md_on_) [[unlikely]] ok = ok && MdUpSel(v, w, c);  // [d23c2]
           }
           ok = ok && PolicyFits(v, w);  // [patch lifo] c is not in a pair
         }
@@ -141,6 +144,8 @@
           const int next = i < len ? s[i] : 0;
           bool run_ok = true;
           if constexpr (kPd) run_ok = sm == nullptr || sm[i] <= room_run;
+          if (md_on_ && run_ok && sm != nullptr) [[unlikely]] run_ok = MdPos(i);  // [d23c2]
+          if (rtu != nullptr && !rtu[i]) [[unlikely]] run_ok = false;  // [d23a]
           if (run_ok && (!limited ||
                          lcol[prev] + lrow[next] - lm[prev * n + next] <= room)) {
             int64_t delta = base + cl[prev] + rc[next] - dm[prev * n + next];
@@ -174,6 +179,7 @@
                 time_ok = ec <= d_.close[c] && ec + trow[next] <= ls[i + 1];
                 if (time_ok && stn_on_) time_ok = StnInsAt(s, w, ls, i, c);  // [c21]
                 if (time_ok && tdt_on_) time_ok = TdtInsAt(s, w, es, ls, i, c);  // [d22a]
+                if (time_ok && dep_on_) time_ok = DepInsAt(s, w, es, ls, i, c);  // [d23d]
                 if constexpr (kBrk) {
                   if (time_ok && wbrk) {
                     time_ok = BreakInsertOk(*pbE, *pbL, *pbR, w, i, prev, c,

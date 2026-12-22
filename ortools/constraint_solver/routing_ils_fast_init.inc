@@ -29,7 +29,7 @@
         // [patch inc] Every other attempt inserts the visits grouped by type,
         // most constrained types first (see SortRemoved).
         type_order_ = inc_ && attempt % 2 == 1;
-        ok = LoadRoutes(routes) &&  // [d22b] prefer routes that fit
+        ok = LoadRoutes(routes) && (!rt_on_ || RtAllOk()) &&  // [d22b] [d23a]
              (!res_on_ || attempt + 1 == attempts || ResInit());
       }
     }
@@ -41,6 +41,7 @@
       grp_init_drop_ = false;
     }
     if (!ok || (locks_ && !LocksKept())) return false;
+    if (d_.dk.on && !DkInit(routes)) [[unlikely]] return false;  // [d23e] dock
     touched_.clear();
     std::fill(is_touched_.begin(), is_touched_.end(), 0);
     cost_ = 0;
@@ -49,6 +50,7 @@
       UpdatePositions(v);
       rcost_[v] = RouteCost(v);
       if (tc_) rcost_[v] += ExactTimeCost(v);  // [patch soft] [dot12]
+      if (xc_on_) [[unlikely]] rcost_[v] += XcRoute(v);  // [d23b]
       cost_ += rcost_[v];
     }
     // [patch] Optional visits left out.
@@ -81,20 +83,22 @@
   void Run(absl::Duration time_limit,
            const std::function<bool(int64_t, int64_t)>& poll) {
     const absl::Time start = absl::Now();
-    double temperature = cfg_.t0;
-    const double ratio = cfg_.tf / cfg_.t0;
+    const double run_t0 = pop_t0_ > 0 ? pop_t0_ : cfg_.t0;  // [d23g]
+    double temperature = run_t0;
+    const double ratio = (pop_tf_ > 0 ? pop_tf_ : cfg_.tf) / run_t0;  // [d23g]
     while (true) {
       if ((iterations_ & 255) == 0) {
         const absl::Time now = absl::Now();
         const double progress = absl::FDivDuration(now - start, time_limit);
         if (progress >= 1.0) break;
-        temperature = cfg_.t0 * std::pow(ratio, progress);
+        temperature = run_t0 * std::pow(ratio, progress);  // [d23g]
         if (poll && !poll(best_cost_, iterations_)) break;
       }
       ++iterations_;
       const uint64_t tA = Tsc();
       bak_used_ = used_;
       Ruin();
+      if (dep_on_) [[unlikely]] DepFleetRuin();  // [d23d] route removal
       if (dj_any_) [[unlikely]] DjAfterRuin();  // [dot20]
       if (pa_any_) [[unlikely]] PaCommit();  // [dot20 pdalt] new log
       const uint64_t tB = Tsc();
@@ -104,6 +108,8 @@
       int64_t new_span = span_;
       bool recreated = Recreate();
       if (recreated && res_on_ && !ResOk()) recreated = false;  // [d22b]
+      if (recreated && md_on_ && !MdNetOk()) recreated = false;  // [d23c]
+      if (recreated && rt_on_ && !RtOk()) recreated = false;  // [d23a]
       const uint64_t tC = Tsc();
       prof_ruin_ += tB - tA;
       prof_recreate_ += tC - tB;
@@ -111,6 +117,7 @@
         for (const int v : touched_) {
           rcost_[v] = ArcRouteCost(v);
           if (tc_) rcost_[v] += ExactTimeCost(v);  // [patch soft] exact
+          if (xc_on_) [[unlikely]] rcost_[v] += XcRoute(v);  // [d23b]
           new_cost += rcost_[v] - bak_cost_[v];
         }
         if (ext_) new_cost += PenaltyDelta();
@@ -123,6 +130,7 @@
         const double threshold =
             static_cast<double>(cost_) - temperature * std::log(Uniform());
         accept = static_cast<double>(new_cost) < threshold;
+        if (accept && d_.dk.on && !DkOk()) [[unlikely]] accept = false;  // [d23e]
       }
       if (accept) {
         if (res_on_) ResCommit();  // [d22b]
@@ -166,9 +174,11 @@
     }
   }
 
-  int64_t best_cost() const { return best_cost_; }
+  int64_t best_cost() const { return PopBestCost(); }  // [d23g]
   int64_t iterations() const { return iterations_; }
-  const std::vector<std::vector<int>>& best_routes() const { return best_seq_; }
+  const std::vector<std::vector<int>>& best_routes() const {  // [d23g]
+    return PopBestRoutes();
+  }
 
  private:
   // Loads `routes` and inserts the missing customers greedily (Init).
@@ -201,74 +211,12 @@
         }
         s.resize(out);
       }
-      if (pol_ && d_.policy[v] != 0) {
-        // [patch lifo] A pair whose delivery is not on top of the stack (LIFO)
-        // / at the front of the queue (FIFO) of the open pickups kept so far
-        // is left out (inserted again by the recreate); dropping it keeps
-        // the earlier decisions valid.
-        std::vector<int>& s = seq_[v];
-        const bool lifo = d_.policy[v] == 1;
-        std::vector<int>& open = pol_stk_;
-        open.clear();
-        size_t head = 0;
-        for (const int c : s) {
-          if (d_.pd_role[c] == 1) {
-            open.push_back(c);
-          } else if (d_.pd_role[c] == 2) {
-            const int p = d_.sibling[c];
-            bool ok;
-            if (lifo) {
-              while (!open.empty() && pol_drop_[open.back()]) open.pop_back();
-              ok = !open.empty() && open.back() == p;
-              if (ok) open.pop_back();
-            } else {
-              while (head < open.size() && pol_drop_[open[head]]) ++head;
-              ok = head < open.size() && open[head] == p;
-              if (ok) ++head;
-            }
-            if (!ok) {
-              pol_drop_[p] = 1;
-              pol_drop_[c] = 1;
-            }
-          }
-        }
-        int out = 0;
-        for (const int c : s) {
-          if (pol_drop_[c]) {
-            pol_drop_[c] = 0;
-          } else {
-            s[out++] = c;
-          }
-        }
-        s.resize(out);
-      }
+      if (pol_ && d_.policy[v] != 0) PolFilterLoad(v);  // [patch lifo] [merge23]
       if (stn_load_) StnFilterLoad(seq_[v], v);  // [c21]
       if (tdt_on_ && !stn_load_) StnFilterLoad(seq_[v], v);  // [d22a]
-      if (inc_) {
-        // [patch inc] A visit incompatible with an earlier one of the route
-        // is left out (with its pair sibling), inserted again by the
-        // recreate.
-        std::vector<int>& s = seq_[v];
-        uint64_t mask = 0;
-        int out = 0;
-        for (const int c : s) {
-          const int sib = pd_ ? d_.sibling[c] : 0;
-          bool keep;
-          if (sib != 0 && d_.pd_role[c] == 2) {
-            keep = route_of_[sib] == v;  // its pickup was kept
-          } else {
-            const uint64_t bits = d_.ibit[c] | (sib != 0 ? d_.ibit[sib] : 0);
-            const uint64_t bad = d_.ibad[c] | (sib != 0 ? d_.ibad[sib] : 0);
-            keep = (bad & mask) == 0;
-            if (keep) mask |= bits;
-          }
-          if (keep) {
-            route_of_[c] = v;
-            s[out++] = c;
-          }
-        }
-        s.resize(out);
-      }
+      if (dep_on_ && !stn_load_ && !tdt_on_) StnFilterLoad(seq_[v], v);  // [d23d]
+      if (inc_) IncFilterLoad(v);  // [patch inc] [merge23]
+      if (rt_on_) [[unlikely]] RtFilterLoad(seq_[v]);  // [d23a]
       for (const int c : seq_[v]) {
         route_of_[c] = v;
         for (int k = 0; k < d_.num_dims; ++k) {
@@ -291,5 +239,5 @@
     RebuildActive();
     if (pa_any_) [[unlikely]] PaLoadReset();  // [dot20 pdalt]
     if (dj_any_ && !DjLoadReset()) return false;  // [dot20]
-    return removed_.empty() || Recreate();
+    return (removed_.empty() || Recreate()) && (!md_on_ || MdAllOk());  // [d23c]
   }

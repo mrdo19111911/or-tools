@@ -32,7 +32,7 @@
     for (const int v : active_) {
       const std::vector<int>& sv = seq_[v];
       if (sv.empty()) continue;
-      const int vc = d_.vehicle_class[v];
+      const int vc = d_.md.vbit[v];  // [d23c]
       const int64_t* dm = d_.Dist(d_.cost_class[v]);
       int64_t lb = kFastIlsInfinity;
       for (const int r : rl_cand_) {
@@ -53,7 +53,7 @@
   template <bool kTw, bool kTc>
   void RlTryRoute(int c, int v, int64_t& best, int& best_v, int& best_pos,
                   int& up_w) {
-    const int vc = d_.vehicle_class[v];
+    const int vc = d_.md.vbit[v];  // [d23c]
     if (!((d_.class_mask[c] >> vc) & 1)) return;
     const std::vector<int>& s = seq_[v];
     const int len = s.size();

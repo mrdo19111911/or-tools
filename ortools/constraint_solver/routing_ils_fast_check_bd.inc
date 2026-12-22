@@ -196,5 +196,6 @@ std::vector<std::pair<IntervalVar*, int64_t>> FastIlsBreakHints(
       }
     }
   }
+  FastIlsDockHints(model, routes, &hints);  // [d23e] dock intervals
   return hints;
 }

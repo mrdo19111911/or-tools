@@ -474,6 +474,7 @@ cc_library(
         "routing_ils_fast_brk_dp.inc",
         "routing_ils_fast_brkdist.inc",
         "routing_ils_fast_bd_run.inc",
+        "routing_ils_fast_build_brk.inc",
         "routing_ils_fast_build.inc",
         "routing_ils_fast_check.inc",
         "routing_ils_fast_check_dims.inc",
@@ -502,6 +503,7 @@ cc_library(
         "routing_ils_fast_group.inc",
         "routing_ils_fast_group_search.inc",
         "routing_ils_fast_init.inc",
+        "routing_ils_fast_load_filter.inc",
         "routing_ils_fast_loads.inc",
         "routing_ils_fast_lock_search.inc",
         "routing_ils_fast_locks.inc",
@@ -525,12 +527,42 @@ cc_library(
         "routing_ils_fast_res_restore.inc",
         "routing_ils_fast_res_assign.inc",  # [merge22]
         "routing_ils_fast_res_search.inc",
+        "routing_ils_fast_mdim_build.inc",  # [d23c]
+        "routing_ils_fast_mdim_data.inc",  # [d23c]
+        "routing_ils_fast_mdim_model.inc",  # [d23c]
+        "routing_ils_fast_mdim_search.inc",  # [d23c]
         "routing_ils_fast_stn_data.inc",  # [c21]
         "routing_ils_fast_tdt_build.inc",  # [d22a]
         "routing_ils_fast_tdt_check.inc",  # [d22a]
         "routing_ils_fast_tdt_data.inc",  # [d22a]
+        "routing_ils_fast_rtype_build.inc",  # [d23a]
+        "routing_ils_fast_rtype_check.inc",  # [d23a]
+        "routing_ils_fast_rtype_data.inc",  # [d23a]
+        "routing_ils_fast_rtype_model.inc",  # [d23a]
+        "routing_ils_fast_rtype_sel.inc",  # [d23a]
+        "routing_ils_fast_dock_build.inc",  # [d23e]
+        "routing_ils_fast_dock_data.inc",  # [d23e]
+        "routing_ils_fast_dock_model.inc",  # [d23e]
+        "routing_ils_fast_dock_search.inc",  # [d23e]
+        "routing_ils_fast_xover.inc",  # [d23g]
+        "routing_ils_fast_pop.inc",  # [d23g]
         "routing_ils_fast_tdt_model.inc",  # [d22a]
         "routing_ils_fast_tdt_search.inc",  # [d22a]
+        "routing_ils_fast_dep_build.inc",  # [d23d]
+        "routing_ils_fast_dep_check.inc",  # [d23d]
+        "routing_ils_fast_dep_cs.inc",  # [d23d fix4]
+        "routing_ils_fast_dep_data.inc",  # [d23d]
+        "routing_ils_fast_dep_fleet.inc",  # [d23d]
+        "routing_ils_fast_dep_model.inc",  # [d23d]
+        "routing_ils_fast_dep_search.inc",  # [d23d]
+        "routing_ils_fast_amort_build.inc",  # [d23b]
+        "routing_ils_fast_amort_check.inc",  # [d23b]
+        "routing_ils_fast_amort_data.inc",  # [d23b]
+        "routing_ils_fast_amort_model.inc",  # [d23b]
+        "routing_ils_fast_amort_search.inc",  # [d23b]
+        "routing_ils_fast_energy_data.inc",  # [d23b]
+        "routing_ils_fast_energy_dim.inc",  # [d23b]
+        "routing_ils_fast_energy_model.inc",  # [d23b]
         "routing_ils_fast_pdlimit.inc",  # [c21]
         "routing_ils_fast_prec.inc",  # [c21]
         "routing_ils_fast_contra.inc",  # [dot21]
@@ -547,6 +579,7 @@ cc_library(
         "routing_ils_fast_scan.inc",
         "routing_ils_fast_scan_apply.inc",
         "routing_ils_fast_scan_routes.inc",
+        "routing_ils_fast_scan_compact.inc",
         "routing_ils_fast_search.inc",
         "routing_ils_fast_span.inc",
         "routing_ils_fast_sub.inc",

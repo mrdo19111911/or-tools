@@ -141,7 +141,7 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
     std::vector<uint64_t> bit, bad;
     const char* why = nullptr;
     if (!FastIlsPairsSupported(model, &sib) ||
-        !FastIlsTypeMasks(model, sib, &bit, &bad, &why)) {
+        !FastIlsRtMasks(model, sib, &bit, &bad, &why, &d)) {  // [d23a]
       d.valid = false;
       return d;
     }
@@ -245,52 +245,24 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
       d.has_tcost = true;
     }
     FastIlsBuildTime19(model, dim, &d);  // [dot19]
-    // [patch brk] Breaks of each vehicle, grouped into classes.
-    if (dim->HasBreakConstraints()) {
-      d.brk_class.assign(d.num_vehicles, -1);
-      FastIlsBreaks br;
-      for (int v = 0; v < d.num_vehicles; ++v) {
-        if (!FastIlsBreaksOfVehicle(model, dim, v, &br)) {
-          d.valid = false;
-          return d;
-        }
-        if (br.Empty()) continue;
-        br.smax = std::min(dim->vehicle_capacities()[v],
-                           dim->CumulVar(model.Start(v))->Max());
-        br.emin = dim->CumulVar(model.End(v))->Min();
-        br.svc.assign(n, 0);
-        const int ev = dim->GetPreTravelEvaluatorOfVehicle(v);
-        if (ev >= 0) {
-          const auto& cb = model.TransitCallback(ev);
-          const int64_t end = model.End(v);
-          br.svc[0] = cb(model.Start(v), end);
-          for (int a = 1; a < n; ++a) br.svc[a] = cb(d.local_to_index[a], end);
-        }
-        int cls = -1;
-        for (int k = 0; k < static_cast<int>(d.brk.size()) && cls < 0; ++k) {
-          if (d.brk[k].SameAs(br)) cls = k;
-        }
-        if (cls < 0) {
-          if (static_cast<int>(d.brk.size()) >= kFastIlsMaxArcClasses) {
-            d.valid = false;
-            return d;
-          }
-          cls = d.brk.size();
-          d.brk.push_back(br);
-        }
-        d.brk_class[v] = cls;
-      }
-      d.has_brk = !d.brk.empty();
+    // [patch brk] Breaks of each vehicle, grouped into classes. [merge23]
+    if (!FastIlsBuildBrkClasses(model, dim, &d)) {
+      d.valid = false;
+      return d;
     }
   }
   FastIlsBuildStn(model, dims.time, &d);  // [c21]
   FastIlsBuildTdt(model, dims.time, &d);  // [d22a]
+  FastIlsBuildDep(model, dims, &d);  // [d23d]
   FastIlsBuildGroups(model, &d);  // [dot13]
   FastIlsSetLocks(locks, &d);      // [dot14]
   FastIlsBuildDisj(model, &d);     // [dot20]
   FastIlsBuildPa(model, &d);       // [dot20 pdalt]
   FastIlsBuildReload(model, dims, &d);  // [d22c]
   FastIlsBuildRes(model, dims.time, &d);  // [d22b]
+  FastIlsBuildXc(model, dims, &d);  // [d23b]
+  FastIlsBuildDock(model, dims, &d);  // [d23e]
+  FastIlsRtCombos(&d);  // [d23a]
   FinalizeFastIlsData(&d);
   return d;
 }

@@ -168,7 +168,7 @@ void FastIlsCheckRoute(const RoutingModel& model, const FastIlsData& data,
   }
   // Same route cost from the fast-path matrix of the cost class.
   const int64_t* dm = data.Dist(data.cost_class[v]);
-  int64_t fast_cost = data.fixed[v];
+  int64_t fast_cost = data.fixed[v] - (data.xc.fold.empty() ? 0 : data.xc.fold[v]);  // [d23b]
   int a = 0;
   for (const int64_t i : r) {
     fast_cost += dm[a * n + data.index_to_local[i]];

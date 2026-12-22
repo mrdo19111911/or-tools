@@ -38,6 +38,7 @@
       int64_t dem_run = 0;
       const int* rtr = nullptr;  // [d22c] trips of the route (RlSel)
       const char* rtok = nullptr;
+      const char* rtq = nullptr;  // [d23a] gaps of the route (RtSel)
       if constexpr (kPd) {
         if (d_.pd_role[c] == 2) continue;  // inserted with its pickup
         if (d_.pd_role[c] == 1) {
@@ -56,15 +57,20 @@
       }
       auto select_run = [&](int v) ORT_FAST_LAMBDA_INLINE {
         if (kExt && rl_on_) [[unlikely]] RlSel(v, c, rtr, rtok);  // [d22c]
+        if (kExt && rt_on_) [[unlikely]] rtq = RtSel(v, c, rt_ok_);  // [d23a]
         if constexpr (kPd) {
           if (run_) {
             sm = smax_[v].data();
             room_run = d_.capacity[v * d_.num_dims + d_.run_dim] - dem_run;
+            if (md_on_) [[unlikely]] MdSel(v, c);  // [d23c]
           }
         }
       };
       auto run_ok = [&](int i) ORT_FAST_LAMBDA_INLINE -> bool {
-        if constexpr (kPd) return sm == nullptr || sm[i] <= room_run;
+        if constexpr (kExt)  // [d23a]
+          if (rtq != nullptr && !rtq[i]) [[unlikely]] return false;
+        if constexpr (kPd) return (sm == nullptr || sm[i] <= room_run) &&
+                                  (!md_on_ || MdPos(i));  // [d23c]
         if constexpr (kExt) return rtok == nullptr || rtok[rtr[i]];  // [d22c]
         return true;
       };
@@ -184,6 +190,7 @@
       if constexpr (kExt) {
         cmask = d_.class_mask[c];
         can_open = used_ < max_routes_;
+        if (rt_on_ && !rt_alone_[c]) [[unlikely]] can_open = false;  // [d23a]
       }
       // [dot13] A visit whose same-vehicle group is partly routed goes to
       // that route only (no new route, no upgrade).

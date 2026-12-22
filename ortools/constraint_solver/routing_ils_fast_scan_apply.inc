@@ -14,7 +14,7 @@
     for (int cls = 0; cls < num_classes_ && can_open; ++cls) {
       if (empty_idx_[cls] >= static_cast<int>(empties_[cls].size())) continue;
       if constexpr (kExt) {
-        if (!((cmask >> cls) & 1)) continue;
+        if (!((cmask >> d_.md.cbit[cls]) & 1)) continue;  // [d23c]
       }
       const int v = empties_[cls][empty_idx_[cls]];
       const int64_t* rc = row_c;
@@ -35,7 +35,9 @@
       }
       if (!Fits(v, c) || Blink()) continue;
       if (tdt_on_ && !TdtFits1(v, c)) continue;  // [d22a]
+      if (dep_on_ && !DepFits1(v, c)) continue;  // [d23d]
       int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
+      if (xc_on_) [[unlikely]] delta += XcBias(v, 0);  // [d23b]
       if constexpr (kTc) {
         if (delta < best) delta += TimeCostOf(&c, 1, v).cost;
       }

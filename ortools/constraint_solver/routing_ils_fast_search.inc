@@ -35,6 +35,7 @@ class FastSisrSearch {
  public:
 #include "ortools/constraint_solver/routing_ils_fast_ctor.inc"
 #include "ortools/constraint_solver/routing_ils_fast_init.inc"
+#include "ortools/constraint_solver/routing_ils_fast_load_filter.inc"  // [merge23]
 #include "ortools/constraint_solver/routing_ils_fast_times.inc"
 #include "ortools/constraint_solver/routing_ils_fast_bd_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_timecost.inc"
@@ -50,6 +51,7 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_pair.inc"
 #include "ortools/constraint_solver/routing_ils_fast_pair_eval.inc"
 #include "ortools/constraint_solver/routing_ils_fast_scan.inc"
+#include "ortools/constraint_solver/routing_ils_fast_scan_compact.inc"  // [merge23]
 #include "ortools/constraint_solver/routing_ils_fast_scan_routes.inc"
 #include "ortools/constraint_solver/routing_ils_fast_scan_apply.inc"
 #include "ortools/constraint_solver/routing_ils_fast_lock_search.inc"
@@ -59,9 +61,17 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_sameact.inc"  // [dot20]
 #include "ortools/constraint_solver/routing_ils_fast_pdalt.inc"  // [dot20 pdalt]
 #include "ortools/constraint_solver/routing_ils_fast_tdt_search.inc"  // [d22a]
+#include "ortools/constraint_solver/routing_ils_fast_dep_search.inc"  // [d23d]
 #include "ortools/constraint_solver/routing_ils_fast_reload.inc"  // [d22c]
 #include "ortools/constraint_solver/routing_ils_fast_reload_ins.inc"  // [d22c]
 #include "ortools/constraint_solver/routing_ils_fast_res_search.inc"  // [d22b]
+#include "ortools/constraint_solver/routing_ils_fast_mdim_search.inc"  // [d23c]
+#include "ortools/constraint_solver/routing_ils_fast_amort_search.inc"  // [d23b]
+#include "ortools/constraint_solver/routing_ils_fast_rtype_check.inc"  // [d23a]
+#include "ortools/constraint_solver/routing_ils_fast_rtype_sel.inc"  // [d23a]
+#include "ortools/constraint_solver/routing_ils_fast_dock_search.inc"  // [d23e]
+#include "ortools/constraint_solver/routing_ils_fast_xover.inc"  // [d23g]
+#include "ortools/constraint_solver/routing_ils_fast_pop.inc"  // [d23g]
 };
 #undef ORT_FAST_INLINE
 #undef ORT_FAST_LAMBDA_INLINE

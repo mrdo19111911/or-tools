@@ -9,6 +9,7 @@
     }
     // [patch pd] Running load.
     if (run_) ok &= MaxRunLoad(v) <= d_.capacity[w * nd + d_.run_dim];
+    if (md_on_) [[unlikely]] ok &= MdUpFits(v, w, 0);  // [d23c]
     // [patch md] Length under the matrix of w.
     ok = ok && (!d_.has_limit || d_.limit[w] >= kFastIlsInfinity ||
                 RouteLenFor(v, w) <= d_.limit[w]) &&

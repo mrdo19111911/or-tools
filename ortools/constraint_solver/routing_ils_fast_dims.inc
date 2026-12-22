@@ -176,8 +176,10 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
                             const RoutingDimension* dim) {
   const int num_vehicles = model.vehicles();
   const int64_t size = model.Size();
-  if (dim->IsUnary()) return false;
-  if (dim->base_dimension() != nullptr) return false;
+  if (dim->IsUnary() && !FastIlsDepIs(dim)) return false;  // [d23d]
+  if (dim->base_dimension() != nullptr && !FastIlsDepDimOk(model, dim)) {  // [d23d]
+    return false;
+  }
   // [patch brk] Driver breaks: see FastIlsBreaksSupported.
   if (dim->HasBreakConstraints() && !FastIlsBreaksSupported(model, dim)) {
     return false;

@@ -263,6 +263,7 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
       }
       continue;
     }
+    if (FastIlsEnergyFreeDim(model, dim)) continue;  // [d23b]
     if (IsCapacityFastIlsDimension(model, dim)) {
       dims->capacity.push_back(dim);
     } else if (dims->length == nullptr && !dim->IsUnary() &&

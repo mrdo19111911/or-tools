@@ -116,7 +116,9 @@ FastIlsResult RunFastIls(
       if (poll && !poll(CapAdd(cost, data.cost_offset), iterations)) {
         return false;
       }
-      if (!verify || checks >= 2) return true;
+      // [d23d] Load-dependent transits: a CP restore takes seconds (one
+      // element per arc and node), so only the first check runs.
+      if (!verify || checks >= (data.dep.on ? 1 : 2)) return true;  // [d23d]
       const absl::Duration t = absl::Now() - start;
       if (checks == 0 ? t < first_min || (cost >= initial_cost && t < first_max)
                       : t < second) {
@@ -137,7 +139,7 @@ FastIlsResult RunFastIls(
       return true;
     };
   }
-  search.Run(time_limit, model_poll);
+  search.PopRun(time_limit, model_poll);  // [d23g] plain Run if off
   if (search.res_failed()) {  // [d22b] routing_ils_fast_res_search.inc
     LOG(WARNING) << "RunFastIls: the routes cannot all get a resource";
     result.verify_failed = true;  // CP-based ILS instead

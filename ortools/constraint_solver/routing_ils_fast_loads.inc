@@ -21,6 +21,7 @@
     }
     m[len] = x;
     for (int i = len - 1; i >= 0; --i) m[i] = std::max(l[i], m[i + 1]);
+    if (md_on_) [[unlikely]] MdRebuild(v);  // [d23c]
   }
   // [patch pd] Largest running load of route v (0 if no run_dim).
   int64_t MaxRunLoad(int v) const { return run_ ? smax_[v][0] : 0; }
@@ -197,6 +198,7 @@
     for (int v = 0; v < d_.num_vehicles; ++v) {
       c += RouteCost(v);
       if (tc_) c += ExactTimeCost(v);  // [dot12] (tcost_ is up to date)
+      if (xc_on_) [[unlikely]] c += XcRoute(v);  // [d23b]
     }
     return c;
   }

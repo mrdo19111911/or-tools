@@ -146,7 +146,7 @@
     // [patch inc] Incompatible visit types use the generic (ext_) recreate.
     inc_ = d_.has_inc;
     ext_ = d_.has_optional || d_.has_allowed || d_.max_routes < nv || pd_ ||
-           inc_ || !d_.grp.empty();  // [dot13] groups
+           inc_ || !d_.grp.empty() || d_.rt.on;  // [dot13] groups [d23a]
     if (inc_) {
       imask_.assign(nv, 0);
       bak_imask_.assign(nv, 0);
@@ -202,4 +202,6 @@
     DjSetup();  // [dot20]
     PaSetup();  // [dot20 pdalt]
     RlSetup();  // [d22c]
+    XcSetup();  // [d23b]
+    RtSetup();  // [d23a]
   }

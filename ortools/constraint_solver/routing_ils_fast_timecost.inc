@@ -143,6 +143,7 @@
     ls.resize(len + 2);
     bool bad = false;
     if (tdt_on_) return TdtTimes(s, w, es_out, ls_out);  // [d22a]
+    if (dep_on_) return DepTimes(s, w, es_out, ls_out);  // [d23d]
     int64_t t = d_.tstart[w];
     const bool mtw = d_.has_mtw;
     es[0] = t;
@@ -175,6 +176,7 @@
   // True if the visits s can be served by vehicle w (time windows only).
   bool TimeFits(const std::vector<int>& s, int w) const {
     if (tdt_on_) return TdtFits(s.data(), s.size(), w);  // [d22a]
+    if (dep_on_) return DepFits(s.data(), s.size(), w);  // [d23d]
     if (stn_on_ && !StnFits(s, w)) return false;  // [c21]
     if (BrkOf(w) != nullptr) return BreakFits(s.data(), s.size(), w);
     if (d_.has_x19 && TimeCost19(s.data(), s.size(), w).bad) return false;

@@ -10,6 +10,7 @@ using FastIlsArcFn = std::function<int64_t(int, int64_t, int64_t)>;
 // Largest number of arc matrices of one kind (cost, length, time) and largest
 // total size of the matrices (with their transposes) of the fast path.
 constexpr int kFastIlsMaxArcClasses = 128;
+constexpr int kFastIlsMdimMaxGroups = 1024;  // [d23c] vehicle groups (c)
 constexpr int64_t kFastIlsMaxMatrixBytes = int64_t{1} << 30;
 
 // Groups of vehicles with the same key and the same start/end arcs (hence
@@ -45,7 +46,7 @@ bool FastIlsGroupVehicles(const RoutingModel& model,
       }
     }
     if ((*group)[v] >= 0) continue;
-    if (static_cast<int>(sigs.size()) >= kFastIlsMaxArcClasses) return false;
+    if (static_cast<int>(sigs.size()) >= kFastIlsMdimMaxGroups) return false;  // [d23c]
     (*group)[v] = sigs.size();
     sigs.push_back(sig);
     rep->push_back(v);

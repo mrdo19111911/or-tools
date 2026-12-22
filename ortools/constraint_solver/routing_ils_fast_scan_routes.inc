@@ -1,53 +1,5 @@
 // Fragment of class FastSisrSearch (routing_ils_fast_search.inc): RecreateScan
-// pieces ScanCompact, ScanRoutes.
-  // RecreateScan: compacts into fit_ the routes that may take c (room;
-  // kExt: allowed classes, [patch inc] visit types). Returns their number.
-  template <bool kExt>
-  ORT_FAST_INLINE int ScanCompact(int c, uint64_t cmask) {
-    // Branch-free compaction of the routes with enough room.
-    int nfit = 0;
-    if constexpr (kExt) {
-      const int* vcls = d_.vehicle_class.data();
-      if (inc_) {
-        // [patch inc] Routes holding a type incompatible with c are cut
-        // before their positions are scanned (emptied routes: mask 0).
-        const uint64_t bad_c = d_.ibad[c];
-        const uint64_t* im = imask_.data();
-        for (const int v : active_) {
-          fit_[nfit] = v;
-          nfit += FitsFlag(v, c) &
-                  static_cast<int>((cmask >> vcls[v]) & 1) &
-                  static_cast<int>((bad_c & im[v]) == 0);
-        }
-        for (const int v : opened_) {
-          fit_[nfit] = v;
-          nfit += FitsFlag(v, c) &
-                  static_cast<int>((cmask >> vcls[v]) & 1) &
-                  static_cast<int>((bad_c & im[v]) == 0);
-        }
-      } else {
-        for (const int v : active_) {
-          fit_[nfit] = v;
-          nfit += FitsFlag(v, c) & static_cast<int>((cmask >> vcls[v]) & 1);
-        }
-        for (const int v : opened_) {
-          fit_[nfit] = v;
-          nfit += FitsFlag(v, c) & static_cast<int>((cmask >> vcls[v]) & 1);
-        }
-      }
-    } else {
-      for (const int v : active_) {
-        fit_[nfit] = v;
-        nfit += FitsFlag(v, c);
-      }
-      for (const int v : opened_) {
-        fit_[nfit] = v;
-        nfit += FitsFlag(v, c);
-      }
-    }
-    return nfit;
-  }
-
+// piece ScanRoutes (ScanCompact: routing_ils_fast_scan_compact.inc).
   // [dot12] ScanRoutes for a visit c with gaps in its window (kMtw: start of
   // c rounded up into its domain, Up). Out of line, so that the inlined copy
   // for visits without gaps keeps the code it had before.
@@ -77,6 +29,7 @@
       const int v = fit_[f];
       const std::vector<int>& s = seq_[v];
       const int len = s.size();
+      XcBest xb(best, XcB(v, len));  // [d23b]
       const int64_t* rc = row_c;
       const int64_t* cl = col_c;
       bool limited = false;
@@ -95,6 +48,7 @@
           if (ec > close_c || ec + trow[0] > d_.tend[v]) continue;
           if (SubOn(v) && !SpanFits(&c, 1, v)) continue;  // [dot13]
           if (tdt_on_ && !TdtFits1(v, c)) continue;  // [d22a]
+          if (dep_on_ && !DepFits1(v, c)) continue;  // [d23d]
         }
         if (Blink()) continue;
         int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
@@ -195,7 +149,8 @@
                            (!vsub || SpanInsertOk(v, i, c, prev, next,
                                                   tcol[prev], trow[next])) &&
                            (!stn_on_ || StnInsAt(s, v, ls, i, c)) &&  // [c21]
-                           (!tdt_on_ || TdtInsAt(s, v, es, ls, i, c))) {  // [d22a]
+                           (!tdt_on_ || TdtInsAt(s, v, es, ls, i, c)) &&  // [d22a]
+                           (!dep_on_ || DepInsAt(s, v, es, ls, i, c))) {  // [d23d]
                   best = delta;
                   best_v = v;
                   best_pos = i;

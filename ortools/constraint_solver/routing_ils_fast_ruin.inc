@@ -32,6 +32,7 @@
     if (run_) {
       bak_rl_[v] = rl_[v];
       bak_smax_[v] = smax_[v];
+      if (md_on_) [[unlikely]] MdTouch(v);  // [d23c]
     }
     if (pol_) {  // [patch lifo]
       bak_lab_[v] = lab_[v];
@@ -72,6 +73,7 @@
       if (run_) {
         rl_[v].swap(bak_rl_[v]);
         smax_[v].swap(bak_smax_[v]);
+        if (md_on_) [[unlikely]] MdRevert(v);  // [d23c]
       }
       if (pol_) {  // [patch lifo]
         lab_[v].swap(bak_lab_[v]);
@@ -110,7 +112,7 @@
     const double ks_max = 4.0 * cfg_.avg_removed / (1.0 + ls_max) - 1.0;
     const int ks =
         static_cast<int>(std::floor(1.0 + Uniform() * std::max(ks_max, 0.0)));
-    const int seed = 1 + RandInt(d_.m);
+    const int seed = PopRuinSeed();  // [d23g] 1 + RandInt(d_.m) if no seams
     int ruined = 0;
     const std::vector<int>& adj = d_.neighbors[seed];
     for (int i = -1; i < static_cast<int>(adj.size()) && ruined < ks; ++i) {
@@ -154,6 +156,7 @@
       if (pd_) RemoveSiblings(v);
       if (!d_.grp.empty()) [[unlikely]] RemoveGroupMates(v);  // [dot13]
       if (rl_on_) [[unlikely]] RlFixRuin(v);  // [d22c]
+      if (rt_on_) [[unlikely]] RtFixRuin(v);  // [d23a]
       RebuildArcs(v);
       if (seq_[v].empty()) {
         emptied_.push_back(v);
@@ -161,6 +164,7 @@
       }
       ++ruined;
     }
+    if (md_on_) [[unlikely]] MdRouteRuin();  // [d23c2]
   }
   // [patch pd] Removes from route v the visits whose pair sibling was just
   // removed (a pair is always on one route).
@@ -226,6 +230,7 @@
                 [key](int a, int b) { return key[a] < key[b]; });
     }
     if (!d_.grp.empty()) [[unlikely]] GroupsTogether();  // [dot13]
+    if (rt_on_) [[unlikely]] RtSort();  // [d23a] providers first
     if (type_order_) {
       // [patch inc] Initial completion: visits grouped by type, those
       // incompatible with the most types first (they open their own routes

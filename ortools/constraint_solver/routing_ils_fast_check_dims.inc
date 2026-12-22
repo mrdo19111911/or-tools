@@ -172,7 +172,8 @@ void FastIlsCheckDims(const RoutingModel& model, const FastIlsData& data,
         u += tt[a * n];
         // [c21] Windows narrowed for precedences across routes: the fast
         // path may only return later (FastIlsCheckStn checks the schedule).
-        if (data.stn.narrow ? u < t : u != t) {
+        // [d23d] Load-dependent transits: the matrices hold their lower bounds.
+        if (data.stn.narrow || data.dep.on ? u < t : u != t) {  // [d23d]
           ++problems;
           fprintf(stderr, "fastils check: vehicle %d return %lld, fast %lld\n",
                   v, static_cast<long long>(t), static_cast<long long>(u));

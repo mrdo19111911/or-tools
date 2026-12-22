@@ -28,7 +28,7 @@
   }
   // [patch] True if vehicle w may serve every visit of route v.
   bool RouteAllowed(int v, int w) const {
-    return !d_.has_allowed || ((rmask_[v] >> d_.vehicle_class[w]) & 1);
+    return !d_.has_allowed || ((rmask_[v] >> d_.md.vbit[w]) & 1);  // [d23c]
   }
   uint64_t Tsc() const { return prof_on_ ? __rdtsc() : 0; }
   void PrefetchRow(int c) const {

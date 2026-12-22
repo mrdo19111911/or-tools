@@ -21,7 +21,8 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   {
     std::vector<uint64_t> bit, bad;
     const char* why = nullptr;
-    if (!FastIlsTypeMasks(model, sibling, &bit, &bad, &why)) {
+    if (!FastIlsTypeMasks(model, sibling, &bit, &bad, &why) &&
+        !FastIlsRtAccept(model)) {  // [d23a]
       if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
         fprintf(stderr, "fastils: visit types: %s\n", why);
       }
@@ -42,13 +43,8 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   if (model.GetMaximumNumberOfActiveVehicles() <= 0) {
     return FastIlsWhy("no active vehicle allowed");
   }
-  for (int v = 0; v < num_vehicles; ++v) {
-    if (model.IsVehicleUsedWhenEmpty(v)) return FastIlsWhy("vehicle used when empty");
-    if (model.GetAmortizedLinearCostFactorOfVehicles()[v] != 0 ||
-        model.GetAmortizedQuadraticCostFactorOfVehicles()[v] != 0) {
-      return FastIlsWhy("amortized vehicle costs");
-    }
-  }
+  if (!FastIlsXcOk(model)) return false;  // [d23b] routing_ils_fast_amort_model.inc
+  if (!FastIlsDockOk(model)) return false;  // [d23e] routing_ils_fast_dock_model.inc
   // [patch md] Vehicles may have their own start/end: the fast path keeps one
   // arc matrix per (cost class, start arcs, end arcs) (see below).
   const int64_t size = model.Size();
@@ -104,9 +100,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
       }
     }
   }
-  if (num_running > 1) {
-    return FastIlsWhy("several capacity dimensions with negative demands");
-  }
+  if (!FastIlsMdimRunOk(num_running)) return false;  // [d23c]
   // [patch pd] Path precedences found by the model inspection (e.g.
   // CumulVar(p) <= CumulVar(d) added by hand): only pickup -> its delivery, on
   // a dimension whose cumuls never decrease along a route (time, length, or
@@ -176,7 +170,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
     }
     num_matrices += rep.size();
     for (int v = 0; v < num_vehicles; ++v) {
-      len_group[v] = len_group[v] * (kFastIlsMaxArcClasses + 1) + gs_group[v];
+      len_group[v] = len_group[v] * (kFastIlsMdimMaxGroups + 1) + gs_group[v];  // [d23c]
     }
   }
   const int64_t n = customers.size() + 1;
@@ -184,10 +178,9 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
       kFastIlsMaxMatrixBytes) {
     return FastIlsWhy("arc matrices too large");
   }
-  if (restricted &&
-      FastIlsVehicleClassBound(model, cost_group, len_group, time_group) >
-          kFastIlsMaxMaskClasses) {
-    return FastIlsWhy("too many vehicle classes with allowed vehicles");
+  if (restricted &&  // [d23c]
+      !FastIlsMdimClassesOk(model, cost_group, len_group, time_group)) {
+    return false;
   }
   return true;
 }

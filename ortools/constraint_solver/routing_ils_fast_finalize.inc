@@ -261,23 +261,7 @@ void FinalizeFastIlsData(FastIlsData* d) {
   if (d->max_routes <= 0 || d->max_routes > d->num_vehicles) {
     d->max_routes = d->num_vehicles;
   }
-  d->class_mask.assign(n, ~uint64_t{0});
-  if (d->has_allowed) {
-    if (num_classes > 64) {
-      d->valid = false;
-    } else {
-      const int nv = d->num_vehicles;
-      for (int c = 1; c < n; ++c) {
-        uint64_t mask = 0;
-        for (int v = 0; v < nv; ++v) {
-          if (d->allowed[static_cast<size_t>(c) * nv + v]) {
-            mask |= uint64_t{1} << d->vehicle_class[v];
-          }
-        }
-        d->class_mask[c] = mask;
-      }
-    }
-  }
+  FastIlsMdimFinalize(d, num_classes);  // [d23c] class_mask, extra running dims
   // Neighbors by symmetric cost (cost class 0).
   const int num_neighbors = std::min(d->m - 1, kFastIlsMaxNeighbors);
   d->neighbors.assign(n, {});
