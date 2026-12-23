@@ -179,12 +179,14 @@ struct FastIlsData {
   bool has_half = false;
   FastIlsRes res;  // [d22b] shared resources (routing_ils_fast_res_data.inc)
   FastIlsMdim md;  // [d23c] routing_ils_fast_mdim_data.inc
+  FastIlsWa wa;  // [d24b] wide allowed vehicles (routing_ils_fast_wa_data.inc)
   FastIlsRtData rt;  // [d23a] visit types (routing_ils_fast_rtype_data.inc)
   FastIlsStnData stn;  // [c21] pair time bounds (routing_ils_fast_stn_data.inc)
   FastIlsTdtData tdt;  // [d22a] time-dependent transits (routing_ils_fast_tdt_data.inc)
   FastIlsDepData dep;  // [d23d] load-dependent transits (routing_ils_fast_dep_data.inc)
   FastIlsXc xc;  // [d23b] amortized / energy / used when empty (amort_data.inc)
   FastIlsDock dk;  // [d23e] dock limit (routing_ils_fast_dock_data.inc)
+  FastIlsTdim td;  // [d24a] extra lengths, second time (routing_ils_fast_tdim_data.inc)
   std::vector<uint64_t> ibit, ibad;  // per node
   // [patch] False if the data cannot be handled (too many vehicle classes
   // with allowed-vehicle restrictions).

@@ -263,6 +263,7 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
   FastIlsBuildXc(model, dims, &d);  // [d23b]
   FastIlsBuildDock(model, dims, &d);  // [d23e]
   FastIlsRtCombos(&d);  // [d23a]
+  FastIlsBuildTdim(model, dims, &d);  // [d24a]
   FinalizeFastIlsData(&d);
   return d;
 }

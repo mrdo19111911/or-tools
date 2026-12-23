@@ -47,12 +47,11 @@
     // [patch bal] The global span uses the generic (hetero_) recreate.
     gs_ = d_.has_gs;
     hetero_ = d_.num_cost_classes > 1 || d_.has_limit || num_classes_ > 1 ||
-              tw_ || pd_ || gs_;
+              tw_ || pd_ || gs_ || d_.td.on();  // [d24a]
     if (gs_) {
       glen_.assign(nv, 0);
       bak_glen_.assign(nv, 0);
-      gs_t_.resize(d_.gs.size());
-      Transpose(d_.gs, n, &gs_t_);
+      MzipTranspose(d_.gs, n, &gs_t_, &gt_base_);  // [d24c]
       growp_.assign(d_.num_gs_classes, nullptr);
       gcolp_.assign(d_.num_gs_classes, nullptr);
       // gub_[c] >= the length added by inserting c anywhere (lengths >= 0).
@@ -80,8 +79,7 @@
       bak_ls_.assign(nv, {});
       tbad_.assign(nv, 0);
       bak_tbad_.assign(nv, 0);
-      tt_t_.resize(d_.tt.size());
-      Transpose(d_.tt, n, &tt_t_);
+      MzipTranspose(d_.tt, n, &tt_t_, &tt_base_);  // [d24c]
       trowp_.assign(d_.num_time_classes, nullptr);
       tcolp_.assign(d_.num_time_classes, nullptr);
       // [patch soft] Time costs.
@@ -132,8 +130,11 @@
       for (int cc = 0; cc < d_.num_cost_classes; ++cc) {
         const int64_t* dc = d_.Dist(cc);
         for (int a = 0; a < n; ++a) {
-          dep_out_[static_cast<size_t>(cc) * n + a] = dc[a];
-          dep_in_[static_cast<size_t>(cc) * n + a] = dc[static_cast<size_t>(a) * n];
+          // [d24d] Layout [a * classes + cc]: CostUnder(v, cc) over the
+          // classes reads consecutive entries.
+          const size_t o = static_cast<size_t>(a) * d_.num_cost_classes + cc;
+          dep_out_[o] = dc[a];  // [d24d]
+          dep_in_[o] = dc[static_cast<size_t>(a) * n];  // [d24d]
         }
       }
     }
@@ -146,7 +147,8 @@
     // [patch inc] Incompatible visit types use the generic (ext_) recreate.
     inc_ = d_.has_inc;
     ext_ = d_.has_optional || d_.has_allowed || d_.max_routes < nv || pd_ ||
-           inc_ || !d_.grp.empty() || d_.rt.on;  // [dot13] groups [d23a]
+           inc_ || !d_.grp.empty() || d_.rt.on ||  // [dot13] groups [d23a]
+           d_.td.on();  // [d24a]
     if (inc_) {
       imask_.assign(nv, 0);
       bak_imask_.assign(nv, 0);
@@ -155,6 +157,7 @@
     if (d_.has_allowed) {
       rmask_.assign(nv, ~uint64_t{0});
       bak_rmask_.assign(nv, ~uint64_t{0});
+      wa_on_ = d_.wa.on;  // [d24b]
     }
     unserved_flag_.assign(n, 0);
     pull_stamp_.assign(n, 0);
@@ -178,19 +181,13 @@
       }
     }
     bak_arc_.assign(nv, {});
-    dist_t_.resize(d_.dist.size());
-    const size_t nn = static_cast<size_t>(n) * n;
-    for (size_t off = 0; off < d_.dist.size(); off += nn) {
-      for (int a = 0; a < n; ++a) {
-        for (int b = 0; b < n; ++b) {
-          dist_t_[off + static_cast<size_t>(b) * n + a] =
-              d_.dist[off + static_cast<size_t>(a) * n + b];
-        }
-      }
-    }
+    // [d24c] Transposes of the asymmetric cost matrices only; symmetric_
+    // (row c = column c) when there is none (was always false: tested
+    // before dist_t_ was filled).
+    MzipTranspose(d_.dist, n, &dist_t_, &dt_base_);  // [d24c]
+    symmetric_ = MzipAllSymmetric(dt_base_, d_.dist, n);  // [d24c]
     if (d_.has_limit) {
-      len_t_.resize(d_.len.size());
-      Transpose(d_.len, n, &len_t_);
+      MzipTranspose(d_.len, n, &len_t_, &lt_base_);  // [d24c]
       lrowp_.assign(d_.num_len_classes, nullptr);
       lcolp_.assign(d_.num_len_classes, nullptr);
     }
@@ -204,4 +201,5 @@
     RlSetup();  // [d22c]
     XcSetup();  // [d23b]
     RtSetup();  // [d23a]
+    FdSetup();  // [d24d] routing_ils_fast_fd.inc
   }

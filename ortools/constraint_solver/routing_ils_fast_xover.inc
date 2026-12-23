@@ -56,6 +56,7 @@
       if (seq_[v].empty()) continue;
       if (tw_ && tbad_[v]) return false;
       if (d_.has_limit && rlen_[v] > d_.limit[v]) return false;
+      if (xl_on_ && !XlRouteOk(v)) [[unlikely]] return false;  // [d24a]
       if (run_ &&
           MaxRunLoad(v) > d_.capacity[v * nd + d_.run_dim]) {
         return false;

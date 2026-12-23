@@ -201,6 +201,7 @@ void FinalizeFastIlsData(FastIlsData* d) {
       if (d->time_class[w] != d->time_class[v]) continue;
       if (d->brk_class[w] != d->brk_class[v]) continue;  // [patch brk]
       if (d->gs_class[w] != d->gs_class[v]) continue;    // [patch bal]
+      if (!d->td.SameVeh(v, w)) continue;  // [d24a]
       if (!d->res.SameVeh(v, w)) continue;  // [d22b]
       // [patch lifo] Different policies: different classes, same base.
       const bool same_pol = !d->mixed_pol || d->policy[w] == d->policy[v];

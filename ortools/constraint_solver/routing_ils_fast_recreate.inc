@@ -16,7 +16,7 @@
     for (const int c : removed_) {
       const int64_t* row_c = &d_.dist[static_cast<size_t>(c) * n];
       const int64_t* col_c =
-          symmetric_ ? row_c : &dist_t_[static_cast<size_t>(c) * n];
+          symmetric_ ? row_c : dt_base_[0] + static_cast<size_t>(c) * n;  // [d24c]
       int64_t best = kFastIlsInfinity;
       int best_u = 0;
       int best_after = 0;

@@ -95,6 +95,7 @@
   }
 
   void RebuildArcs(int v, bool brk_full = true) {
+    if (xl_on_) [[unlikely]] XlDirty(v);  // [d24a]
     if (tw_) RebuildTimes(v, brk_full);
     if (run_) RebuildLoads(v);
     if (pol_) RebuildPolicy(v);  // [patch lifo]
@@ -164,9 +165,9 @@
     // [patch md] Family sum plus the start/end arcs of class cc.
     const std::vector<int>& s = seq_[v];
     if (s.empty()) return 0;
-    const size_t o = static_cast<size_t>(cc) * (d_.m + 1);
+    const size_t k = d_.num_cost_classes;  // [d24d] [a * classes + cc]
     return csum_[static_cast<size_t>(v) * ncs_ + d_.cost_family[cc]] +
-           dep_out_[o + s[0]] + dep_in_[o + s.back()];
+           dep_out_[s[0] * k + cc] + dep_in_[s.back() * k + cc];  // [d24d]
   }
   // Total route length of route v (only meaningful with limits).
   int64_t RouteLen(int v) const { return LenUnder(seq_[v], d_.len_class[v]); }
@@ -226,6 +227,7 @@
   }
   // Rebuilds the vectors of route v from the linked list.
   void Materialize(int v) {
+    if (xl_on_) [[unlikely]] XlDirty(v);  // [d24a]
     std::vector<int>& s = seq_[v];
     std::vector<int64_t>& a = arc_[v];
     s.clear();

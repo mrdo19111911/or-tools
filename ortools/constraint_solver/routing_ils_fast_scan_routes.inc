@@ -43,6 +43,7 @@
       if (len == 0) {  // emptied by the ruin
         if (!can_open) continue;
         if (limited && lcol[0] + lrow[0] > d_.limit[v]) continue;
+        if (xl_on_ && !XlFits1(v, c)) [[unlikely]] continue;  // [d24a]
         if constexpr (kTw) {
           const int64_t ec = d_.UpT<kMtw>(c, std::max(d_.tstart[v] + tcol[0], open_c));
           if (ec > close_c || ec + trow[0] > d_.tend[v]) continue;

@@ -31,6 +31,7 @@ void FastIlsCheck(const RoutingModel& model, const FastIlsData& data,
   FastIlsCheckStn(model, result, problems);  // [c21]
   FastIlsCheckTdt(model, result, problems);  // [d22a]
   FastIlsCheckDep(model, result, problems);  // [d23d]
+  FastIlsCheckTdim(model, result, problems);  // [d24a]
   FastIlsCheckRes(model, result, problems);  // [d22b]
   FastIlsCheckDock(model, result, problems);  // [d23e]
   cost = CapAdd(cost, FastIlsCheckXc(model, data, result, problems));  // [d23b]

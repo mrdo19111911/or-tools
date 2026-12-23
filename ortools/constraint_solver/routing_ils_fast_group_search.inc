@@ -59,7 +59,7 @@
     uint64_t mask = 0;
     for (int cls = 0; cls < num_classes_; ++cls) {
       if (empties_[cls].empty()) {
-        mask |= uint64_t{1} << cls;  // routes checked by KeepForced
+        mask |= uint64_t{1} << (d_.md.cbit[cls] & 63);  // routes checked by KeepForced [d24b]
         continue;
       }
       const int w = empties_[cls][0];
@@ -71,7 +71,7 @@
         }
         room = load <= d_.capacity[w * nd + k];
       }
-      mask |= static_cast<uint64_t>(room) << cls;
+      mask |= static_cast<uint64_t>(room) << (d_.md.cbit[cls] & 63);  // [d24b]
     }
     for (int j = d_.grp_first[g]; j < d_.grp_first[g + 1]; ++j) {
       mask &= d_.class_mask[d_.grp_mem[j]];

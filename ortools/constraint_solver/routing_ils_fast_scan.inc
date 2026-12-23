@@ -1,12 +1,9 @@
-// Fragment of class FastSisrSearch (routing_ils_fast_search.inc): RecreateScan
-// (pieces: ScanFresh, ScanCompact, ScanRoutes, ScanApply in
-// routing_ils_fast_scan_*.inc, forced inline).
-  // Greedy insertion with blinks over all positions of the routes with
-  // enough room. Returns false if a customer cannot be inserted anywhere.
-  // kHetero: per-vehicle cost matrices and route length limits.
-  // kTw (implies kHetero): time windows.
-  // kExt: optional visits (left out when cheaper), allowed vehicles and a
-  // limit on the number of non-empty routes.
+// Fragment of FastSisrSearch (routing_ils_fast_search.inc): RecreateScan (pieces
+// ScanFresh, ScanCompact, ScanRoutes, ScanApply in routing_ils_fast_scan_*.inc).
+  // Greedy insertion with blinks over all positions of the routes with enough
+  // room; false if a customer cannot be inserted anywhere. kHetero: per-vehicle
+  // matrices and route length limits; kTw (implies kHetero): time windows;
+  // kExt: optional visits, allowed vehicles, limit on non-empty routes.
   // [patch pd] kPd (implies kHetero and kExt): pickup & delivery pairs are
   // inserted as a unit (InsertPair, when meeting the pickup), other visits
   // check the running load position by position.
@@ -58,6 +55,7 @@
       auto select_run = [&](int v) ORT_FAST_LAMBDA_INLINE {
         if (kExt && rl_on_) [[unlikely]] RlSel(v, c, rtr, rtok);  // [d22c]
         if (kExt && rt_on_) [[unlikely]] rtq = RtSel(v, c, rt_ok_);  // [d23a]
+        if (kExt && xl_on_) [[unlikely]] XlSel(v, c);  // [d24a]
         if constexpr (kPd) {
           if (run_) {
             sm = smax_[v].data();
@@ -69,6 +67,7 @@
       auto run_ok = [&](int i) ORT_FAST_LAMBDA_INLINE -> bool {
         if constexpr (kExt)  // [d23a]
           if (rtq != nullptr && !rtq[i]) [[unlikely]] return false;
+        if constexpr (kExt) if (xl_on_ && !XlPos(i)) [[unlikely]] return false;  // [d24a]
         if constexpr (kPd) return (sm == nullptr || sm[i] <= room_run) &&
                                   (!md_on_ || MdPos(i));  // [d23c]
         if constexpr (kExt) return rtok == nullptr || rtok[rtr[i]];  // [d22c]
@@ -81,7 +80,7 @@
       ++stamp_;
       const int64_t* row_c = &d_.dist[static_cast<size_t>(c) * n];
       const int64_t* col_c =
-          symmetric_ ? row_c : &dist_t_[static_cast<size_t>(c) * n];
+          symmetric_ ? row_c : dt_base_[0] + static_cast<size_t>(c) * n;  // [d24c]
       // Lengths of the arcs leaving (lrow) and entering (lcol) c.
       const int64_t* lrow = nullptr;
       const int64_t* lcol = nullptr;
@@ -92,12 +91,12 @@
       if constexpr (kHetero) {
         for (int cc = 0; cc < d_.num_cost_classes; ++cc) {
           rowp_[cc] = d_.dist.data() + nn * cc + static_cast<size_t>(c) * n;
-          colp_[cc] = dist_t_.data() + nn * cc + static_cast<size_t>(c) * n;
+          colp_[cc] = dt_base_[cc] + static_cast<size_t>(c) * n;  // [d24c]
         }
         if (d_.has_limit) {
           for (int lc = 0; lc < d_.num_len_classes; ++lc) {
             lrowp_[lc] = lm + nn * lc + static_cast<size_t>(c) * n;
-            lcolp_[lc] = len_t_.data() + nn * lc + static_cast<size_t>(c) * n;
+            lcolp_[lc] = lt_base_[lc] + static_cast<size_t>(c) * n;  // [d24c]
           }
           lrow = lrowp_[0];
           lcol = lcolp_[0];
@@ -114,7 +113,7 @@
       if constexpr (kGs) {
         for (int gc = 0; gc < d_.num_gs_classes; ++gc) {
           growp_[gc] = d_.gs.data() + nn * gc + static_cast<size_t>(c) * n;
-          gcolp_[gc] = gs_t_.data() + nn * gc + static_cast<size_t>(c) * n;
+          gcolp_[gc] = gt_base_[gc] + static_cast<size_t>(c) * n;  // [d24c]
         }
       }
       auto select_gs = [&](int v) ORT_FAST_LAMBDA_INLINE {
@@ -158,7 +157,7 @@
       if constexpr (kTw) {
         for (int tc = 0; tc < d_.num_time_classes; ++tc) {
           trowp_[tc] = d_.tt.data() + nn * tc + static_cast<size_t>(c) * n;
-          tcolp_[tc] = tt_t_.data() + nn * tc + static_cast<size_t>(c) * n;
+          tcolp_[tc] = tt_base_[tc] + static_cast<size_t>(c) * n;  // [d24c]
         }
         trow = trowp_[0];
         tcol = tcolp_[0];
@@ -225,6 +224,7 @@
           close_c, select_classes, gs_extra, best, best_v, best_pos,
           best_fresh);
       int nfit = ScanCompact<kExt>(c, cmask);
+      if (kExt && wa_on_) [[unlikely]] nfit = WaFilter(c, nfit, forced == -2);  // [d24b]
       if (forced != -1) [[unlikely]] nfit = KeepForced(c, forced, nfit);
       bool gaps = false;  // [dot12] window of c with gaps (cold copy)
       if constexpr (kTw) gaps = d_.Gaps(c);

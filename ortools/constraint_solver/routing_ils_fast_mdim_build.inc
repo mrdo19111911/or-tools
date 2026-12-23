@@ -44,13 +44,9 @@ bool FastIlsMdimMasks(FastIlsData* d, int num_classes) {
       }
       md.cbit[k] = bit;
     }
-    if (rep.size() > 64) {
-      return FastIlsWhy("too many distinct allowed vehicle sets (over 64)");
-    }
-    // Same-vehicle groups build masks over classes (GroupClassMask).
-    if (!d->grp.empty()) {
-      return FastIlsWhy("same-vehicle groups with over 64 vehicle classes");
-    }
+    // [d24b] Over 64 columns, or same-vehicle groups (GroupClassMask): bits
+    // for clusters of columns (supersets) + exact checks (wide mode).
+    if (rep.size() > 64 || !d->grp.empty()) return FastIlsWaMasks(d, num_classes);  // [d24b]
     md.num_bits = rep.size();
     for (int v = 0; v < nv; ++v) md.vbit[v] = md.cbit[d->vehicle_class[v]];
   }

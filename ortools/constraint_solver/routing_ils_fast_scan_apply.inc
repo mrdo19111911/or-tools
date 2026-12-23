@@ -10,11 +10,17 @@
       const int64_t*& trow, const int64_t*& tcol, int64_t open_c,
       int64_t close_c, const FSel& select_classes, const FGsExtra& gs_extra,
       int64_t& best, int& best_v, int& best_pos, bool& best_fresh) {
+    if (fd_on_ && !xc_on_) [[unlikely]] {  // [d24d] routing_ils_fast_fd.inc
+      FdScanFresh<kTw, kExt>(c, cmask, can_open, best, best_v, best_pos,
+                             best_fresh);
+      return;
+    }
     const bool mtw = d_.has_mtw;  // [dot12] (in a register)
     for (int cls = 0; cls < num_classes_ && can_open; ++cls) {
       if (empty_idx_[cls] >= static_cast<int>(empties_[cls].size())) continue;
       if constexpr (kExt) {
         if (!((cmask >> d_.md.cbit[cls]) & 1)) continue;  // [d23c]
+        if (wa_on_ && !WaCls(c, cls)) [[unlikely]] continue;  // [d24b]
       }
       const int v = empties_[cls][empty_idx_[cls]];
       const int64_t* rc = row_c;
@@ -36,6 +42,7 @@
       if (!Fits(v, c) || Blink()) continue;
       if (tdt_on_ && !TdtFits1(v, c)) continue;  // [d22a]
       if (dep_on_ && !DepFits1(v, c)) continue;  // [d23d]
+      if (xl_on_ && !XlFits1(v, c)) [[unlikely]] continue;  // [d24a]
       int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
       if (xc_on_) [[unlikely]] delta += XcBias(v, 0);  // [d23b]
       if constexpr (kTc) {
@@ -115,6 +122,7 @@
         }
       }
       bs.insert(bs.begin() + best_pos, c);
+      if (xl_on_) [[unlikely]] XlDirty(best_v);  // [d24a]
       if constexpr (kBrk) {
         RebuildTimesInserted(best_v, best_pos);  // [patch brk]
       } else if constexpr (kTw) {

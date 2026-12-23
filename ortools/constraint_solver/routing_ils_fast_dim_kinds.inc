@@ -238,6 +238,7 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
         }
         continue;
       }
+      if (FastIlsTdimTakeTime(model, dim, dims)) continue;  // [d24a]
       return false;
     }
     // [patch bal] Global span cost (see IsPlainFastIlsDimension): at most one
@@ -258,8 +259,11 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
       }
       dims->gspan = dim;
       if (!FastIlsLengthUnbounded(model, dim)) {
-        if (dims->length != nullptr) return false;
-        dims->length = dim;
+        if (dims->length != nullptr) {
+          dims->xlen.push_back(dim);  // [d24a] extra length limit
+        } else {
+          dims->length = dim;
+        }
       }
       continue;
     }
@@ -269,11 +273,11 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
     } else if (dims->length == nullptr && !dim->IsUnary() &&
                IsLengthFastIlsDimension(model, dim)) {
       dims->length = dim;
-    } else {
+    } else if (!FastIlsTdimTakeLen(model, dim, dims)) {  // [d24a]
       return false;
     }
   }
-  return true;
+  return FastIlsTdimFinish(model, dims);  // [d24a]
 }
 
 }  // namespace

@@ -91,6 +91,7 @@
   // with c at gap i and c2 at gap j >= i (SpanInsertedOk arguments).
   bool PairRouteOk(int v, int i, int c, int j, int c2) {
     if (md_on_ && !MdPairOk(v, i, c, j, c2)) [[unlikely]] return false;  // [d23c]
+    if (xl_on_ && !XlPairOk(v, i, c, j, c2)) [[unlikely]] return false;  // [d24a]
     if (stn_on_ && !StnPairOk(v, i, c, j, c2)) return false;  // [c21]
     if (rt_on_ && !RtPairOk(v, i, c, j, c2)) [[unlikely]] return false;  // [d23a]
     if (!SpanInsertedOk(v, i, c, j, c2)) return false;

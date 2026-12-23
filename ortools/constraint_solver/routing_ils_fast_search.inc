@@ -56,6 +56,9 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_scan_apply.inc"
 #include "ortools/constraint_solver/routing_ils_fast_lock_search.inc"
 #include "ortools/constraint_solver/routing_ils_fast_members.inc"
+#include "ortools/constraint_solver/routing_ils_fast_mzip_tr.inc"  // [d24c]
+#include "ortools/constraint_solver/routing_ils_fast_fd.inc"  // [d24d]
+#include "ortools/constraint_solver/routing_ils_fast_rs.inc"  // [d24e]
 #include "ortools/constraint_solver/routing_ils_fast_pdlimit_search.inc"  // [c21]
 #include "ortools/constraint_solver/routing_ils_fast_disj.inc"  // [dot20]
 #include "ortools/constraint_solver/routing_ils_fast_sameact.inc"  // [dot20]
@@ -66,12 +69,14 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_reload_ins.inc"  // [d22c]
 #include "ortools/constraint_solver/routing_ils_fast_res_search.inc"  // [d22b]
 #include "ortools/constraint_solver/routing_ils_fast_mdim_search.inc"  // [d23c]
+#include "ortools/constraint_solver/routing_ils_fast_wa_search.inc"  // [d24b]
 #include "ortools/constraint_solver/routing_ils_fast_amort_search.inc"  // [d23b]
 #include "ortools/constraint_solver/routing_ils_fast_rtype_check.inc"  // [d23a]
 #include "ortools/constraint_solver/routing_ils_fast_rtype_sel.inc"  // [d23a]
 #include "ortools/constraint_solver/routing_ils_fast_dock_search.inc"  // [d23e]
 #include "ortools/constraint_solver/routing_ils_fast_xover.inc"  // [d23g]
 #include "ortools/constraint_solver/routing_ils_fast_pop.inc"  // [d23g]
+#include "ortools/constraint_solver/routing_ils_fast_tdim_search.inc"  // [d24a]
 };
 #undef ORT_FAST_INLINE
 #undef ORT_FAST_LAMBDA_INLINE

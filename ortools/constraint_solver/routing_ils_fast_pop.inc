@@ -126,7 +126,8 @@
     // pickup-delivery): there it fixed 3/9 losses to PyVRP. On plain models it
     // was +0.07% worse vs round 22 (14 models x 3 seeds, 60 s), so ORT_POP=1
     // forces it on, ORT_POP=0 off. dep: no gain (ORT_POP_DEP=1 to allow).
-    pop_on_ = PopEnv("ORT_POP", md_on_ ? 1 : 0) > 0 && PopSupported() &&
+    pop_on_ = PopEnv("ORT_POP", (md_on_ || PopManyClasses()) ? 1 : 0) > 0 &&  // [d24e]
+              PopSupported() &&
               (!dep_on_ || PopEnv("ORT_POP_DEP", 0) > 0) &&
               time_limit != absl::InfiniteDuration() &&
               time_limit >= absl::Seconds(PopEnv("ORT_POP_MIN_S", 30));  // short: weak

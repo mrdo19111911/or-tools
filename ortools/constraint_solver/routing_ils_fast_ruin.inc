@@ -8,6 +8,7 @@
     bak_arc_[v] = arc_[v];
     bak_cost_[v] = rcost_[v];
     bak_rlen_[v] = rlen_[v];
+    if (xl_on_) [[unlikely]] XlDirty(v);  // [d24a]
     if (gs_) bak_glen_[v] = glen_[v];  // [patch bal]
     if (d_.has_allowed) bak_rmask_[v] = rmask_[v];
     if (inc_) bak_imask_[v] = imask_[v];  // [patch inc]
@@ -49,6 +50,7 @@
       arc_[v].swap(bak_arc_[v]);
       rcost_[v] = bak_cost_[v];
       rlen_[v] = bak_rlen_[v];
+      if (xl_on_) [[unlikely]] XlDirty(v);  // [d24a]
       if (gs_) glen_[v] = bak_glen_[v];  // [patch bal]
       if (d_.has_allowed) rmask_[v] = bak_rmask_[v];
       if (inc_) imask_[v] = bak_imask_[v];  // [patch inc]
@@ -109,7 +111,7 @@
     ++ruin_stamp_;
     const double avg_card = static_cast<double>(d_.m) / std::max(non_empty, 1);
     const double ls_max = std::min(cfg_.max_string, avg_card);
-    const double ks_max = 4.0 * cfg_.avg_removed / (1.0 + ls_max) - 1.0;
+    const double ks_max = 4.0 * RsAvg(avg_card) / (1.0 + ls_max) - 1.0;  // [d24e]
     const int ks =
         static_cast<int>(std::floor(1.0 + Uniform() * std::max(ks_max, 0.0)));
     const int seed = PopRuinSeed();  // [d23g] 1 + RandInt(d_.m) if no seams

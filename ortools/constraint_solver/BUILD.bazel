@@ -508,6 +508,11 @@ cc_library(
         "routing_ils_fast_lock_search.inc",
         "routing_ils_fast_locks.inc",
         "routing_ils_fast_members.inc",
+        "routing_ils_fast_mzip_cap.inc",  # [d24c]
+        "routing_ils_fast_mzip_fits.inc",  # [d24c]
+        "routing_ils_fast_mzip_tr.inc",  # [d24c]
+        "routing_ils_fast_fd.inc",  # [d24d]
+        "routing_ils_fast_rs.inc",  # [d24e]
         "routing_ils_fast_model_checks.inc",
         "routing_ils_fast_sameact.inc",
         "routing_ils_fast_pdalt.inc",
@@ -531,6 +536,10 @@ cc_library(
         "routing_ils_fast_mdim_data.inc",  # [d23c]
         "routing_ils_fast_mdim_model.inc",  # [d23c]
         "routing_ils_fast_mdim_search.inc",  # [d23c]
+        "routing_ils_fast_wa_build.inc",  # [d24b]
+        "routing_ils_fast_wa_data.inc",  # [d24b]
+        "routing_ils_fast_wa_model.inc",  # [d24b]
+        "routing_ils_fast_wa_search.inc",  # [d24b]
         "routing_ils_fast_stn_data.inc",  # [c21]
         "routing_ils_fast_tdt_build.inc",  # [d22a]
         "routing_ils_fast_tdt_check.inc",  # [d22a]
@@ -547,6 +556,11 @@ cc_library(
         "routing_ils_fast_xover.inc",  # [d23g]
         "routing_ils_fast_pop.inc",  # [d23g]
         "routing_ils_fast_tdt_model.inc",  # [d22a]
+        "routing_ils_fast_tdim_build.inc",  # [d24a]
+        "routing_ils_fast_tdim_check.inc",  # [d24a]
+        "routing_ils_fast_tdim_data.inc",  # [d24a]
+        "routing_ils_fast_tdim_model.inc",  # [d24a]
+        "routing_ils_fast_tdim_search.inc",  # [d24a]
         "routing_ils_fast_tdt_search.inc",  # [d22a]
         "routing_ils_fast_dep_build.inc",  # [d23d]
         "routing_ils_fast_dep_check.inc",  # [d23d]

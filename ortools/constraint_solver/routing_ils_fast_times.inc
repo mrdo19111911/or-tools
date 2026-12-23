@@ -28,7 +28,8 @@
   }
   // [patch] True if vehicle w may serve every visit of route v.
   bool RouteAllowed(int v, int w) const {
-    return !d_.has_allowed || ((rmask_[v] >> d_.md.vbit[w]) & 1);  // [d23c]
+    return !d_.has_allowed || (((rmask_[v] >> d_.md.vbit[w]) & 1) &&  // [d23c]
+                               (!wa_on_ || WaRoute(v, w)));  // [d24b]
   }
   uint64_t Tsc() const { return prof_on_ ? __rdtsc() : 0; }
   void PrefetchRow(int c) const {
@@ -38,7 +39,7 @@
     for (int o = 0; o < n * 8; o += 64) _mm_prefetch(r + o, _MM_HINT_T0);
     if (!symmetric_) {
       const char* t = reinterpret_cast<const char*>(
-          &dist_t_[static_cast<size_t>(c) * n]);
+          dt_base_[0] + static_cast<size_t>(c) * n);  // [d24c]
       for (int o = 0; o < n * 8; o += 64) _mm_prefetch(t + o, _MM_HINT_T0);
     }
   }

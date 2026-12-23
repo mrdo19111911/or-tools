@@ -110,6 +110,7 @@
       if (recreated && res_on_ && !ResOk()) recreated = false;  // [d22b]
       if (recreated && md_on_ && !MdNetOk()) recreated = false;  // [d23c]
       if (recreated && rt_on_ && !RtOk()) recreated = false;  // [d23a]
+      if (recreated && xl_on_ && !XlNetOk()) recreated = false;  // [d24a]
       const uint64_t tC = Tsc();
       prof_ruin_ += tB - tA;
       prof_recreate_ += tC - tB;
@@ -239,5 +240,6 @@
     RebuildActive();
     if (pa_any_) [[unlikely]] PaLoadReset();  // [dot20 pdalt]
     if (dj_any_ && !DjLoadReset()) return false;  // [dot20]
-    return (removed_.empty() || Recreate()) && (!md_on_ || MdAllOk());  // [d23c]
+    return (removed_.empty() || Recreate()) && (!md_on_ || MdAllOk()) &&  // [d23c]
+           (!xl_on_ || XlAllOk());  // [d24a]
   }

@@ -56,10 +56,8 @@ bool FastIlsMdimClassesOk(const RoutingModel& model,
       kFastIlsMaxMaskClasses) {
     return true;
   }
-  if (FastIlsMdimAllowColumns(model, kFastIlsMaxMaskClasses) >
-      kFastIlsMaxMaskClasses) {
-    return FastIlsWhy("too many distinct allowed vehicle sets (over 64)");
-  }
+  // [d24b] Over 64 columns: wide mode (exact checks), up to kFastIlsWaMaxColumns.
+  if (!FastIlsWaColumnsOk(model)) return false;  // [d24b]
   return true;
 }
 

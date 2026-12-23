@@ -174,8 +174,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
     }
   }
   const int64_t n = customers.size() + 1;
-  if (num_matrices * 2 * n * n * static_cast<int64_t>(sizeof(int64_t)) >
-      kFastIlsMaxMatrixBytes) {
+  if (FastIlsMzipTooBig(num_matrices, n)) {  // [d24c] mzip_cap.inc
     return FastIlsWhy("arc matrices too large");
   }
   if (restricted &&  // [d23c]

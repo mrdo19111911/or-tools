@@ -143,6 +143,7 @@
         for (int cls = 0; cls < num_classes_; ++cls) {
           if (empty_idx_[cls] >= static_cast<int>(empties_[cls].size())) continue;
           if (!((cmask >> d_.md.cbit[cls]) & 1)) continue;  // [d23c]
+          if (wa_on_ && !WaCls2(a, b, cls)) [[unlikely]] continue;  // [d24b]
           InsertPairEval<kTw, kTc, kBrk, kGs, kPol>(
               empties_[cls][empty_idx_[cls]], true, a, b, n, nd, rk, cmask,
               can_open, dem_a, pair_run, pair_bad, best, best_v, best_i,

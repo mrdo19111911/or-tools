@@ -16,6 +16,8 @@ struct FastIlsDimensions {
   // then coefficient x the length of the longest non-empty route. Either the
   // length dimension itself, or a dimension whose bounds can never be reached.
   const RoutingDimension* gspan = nullptr;
+  std::vector<const RoutingDimension*> xlen;  // [d24a] extra length limits
+  const RoutingDimension* time2 = nullptr;    // [d24a] second time dimension
 };
 
 bool IsLengthFastIlsDimension(const RoutingModel& model,

@@ -10,6 +10,7 @@
                       int& best_v, int& best_i, int& best_j, bool& best_fresh) {
     const bool mtw = d_.has_mtw;  // [dot12] (in a register)
     if (!((cmask >> d_.md.vbit[v]) & 1)) return;  // [d23c]
+    if (wa_on_ && !WaVeh2(p, q, v)) [[unlikely]] return;  // [d24b]
     if (inc_ && (pair_bad & imask_[v]) != 0) return;
     for (int k = 0; k < nd; ++k) {
       if (k == rk) continue;

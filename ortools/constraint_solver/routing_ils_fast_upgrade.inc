@@ -41,6 +41,7 @@
       const int cls_v = d_.vehicle_class[v];
       int64_t cur = d_.fixed[v] + CostUnder(v, d_.cost_class[v]);
       if constexpr (kTc) cur += tcost_[v];
+      if (fd_on_ && FdUpSkip(v, cur, *best)) continue;  // [d24d]
       for (int cls = 0; cls < num_classes_; ++cls) {
         if (cls == cls_v ||
             empty_idx_[cls] >= static_cast<int>(empties_[cls].size())) {
@@ -52,15 +53,23 @@
           continue;
         }
         const int w = empties_[cls][empty_idx_[cls]];
+        // [d24d] Many classes: the cost bound first (O(1) with cost
+        // families), the feasibility checks only for the classes passing it.
+        if (fd_on_ && d_.fixed[w] + CostUnder(v, d_.cost_class[w]) - cur >=
+                          *best) {
+          continue;
+        }
         bool ok = true;
         for (int k = 0; k < nd; ++k) {
           ok &= load_[v * nd + k] + dem_c[k] <= d_.capacity[w * nd + k];
         }
         if (d_.has_allowed) {
           ok = ok && ((rmask_[v] & d_.class_mask[c]) >> d_.md.cbit[cls]) & 1;  // [d23c]
+          if (wa_on_ && ok) [[unlikely]] ok = WaVeh(c, w) && WaRoute(v, w);  // [d24b]
         }
         if constexpr (kTw) ok = ok && !tbad_[v];
         if (rl_on_) [[unlikely]] ok = ok && RlUpFits(v, w, c);  // [d22c]
+        if (xl_on_) [[unlikely]] ok = ok && XlUpSel(v, w, c);  // [d24a]
         // [patch pd] Running load: whole route, then per position below.
         const int64_t* sm = nullptr;
         int64_t room_run = 0;
@@ -146,6 +155,7 @@
           if constexpr (kPd) run_ok = sm == nullptr || sm[i] <= room_run;
           if (md_on_ && run_ok && sm != nullptr) [[unlikely]] run_ok = MdPos(i);  // [d23c2]
           if (rtu != nullptr && !rtu[i]) [[unlikely]] run_ok = false;  // [d23a]
+          if (xl_on_ && run_ok) [[unlikely]] run_ok = XlGap(i, prev, next);  // [d24a]
           if (run_ok && (!limited ||
                          lcol[prev] + lrow[next] - lm[prev * n + next] <= room)) {
             int64_t delta = base + cl[prev] + rc[next] - dm[prev * n + next];

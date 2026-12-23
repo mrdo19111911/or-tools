@@ -37,6 +37,7 @@
       int64_t lb = kFastIlsInfinity;
       for (const int r : rl_cand_) {
         if (!((d_.class_mask[r] >> vc) & 1)) continue;
+        if (wa_on_ && !WaVeh(r, v)) [[unlikely]] continue;  // [d24b]
         const int64_t* b = RlBound(v, site[r], r, sv, dm, arc_[v].data());
         lb = std::min(lb, std::min(CapAdd(dm[r * n + c], b[0]),
                                    CapAdd(dm[c * n + r], b[1])));
@@ -55,6 +56,7 @@
                   int& up_w) {
     const int vc = d_.md.vbit[v];  // [d23c]
     if (!((d_.class_mask[c] >> vc) & 1)) return;
+    if (wa_on_ && !WaVeh(c, v)) [[unlikely]] return;  // [d24b]
     const std::vector<int>& s = seq_[v];
     const int len = s.size();
     if (len == 0 || (tw_ && tbad_[v])) return;
@@ -85,6 +87,7 @@
     const bool vsub = SubOn(v);
     for (const int r : rl_cand_) {
       if (!((d_.class_mask[r] >> vc) & 1)) continue;
+      if (wa_on_ && !WaVeh(r, v)) [[unlikely]] continue;  // [d24b]
       if (rl_nonneg_) {  // lower bound of the route: dm[r,c] + B0, dm[c,r] + B1
         const int64_t* b = RlBound(v, site[r], r, s, dm, arc);
         if (std::min(CapAdd(dm[r * n + c], b[0]), CapAdd(dm[c * n + r], b[1])) >= best) {

@@ -64,6 +64,10 @@ FastIlsResult RunFastIls(
     result.verify_failed = true;  // CP-based ILS instead
     return result;
   }
+  if (!FastIlsMzipFits(data)) {  // [d24c] exact matrix memory
+    result.verify_failed = true;  // CP-based ILS instead
+    return result;
+  }
   const FastIlsConfig cfg = MakeFastIlsConfig(model, parameters, seed);
   std::vector<std::vector<int>> routes(data.num_vehicles);
   for (int v = 0; v < data.num_vehicles && v < initial_routes.size(); ++v) {
