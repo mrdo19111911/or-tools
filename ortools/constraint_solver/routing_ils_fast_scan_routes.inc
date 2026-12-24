@@ -29,7 +29,7 @@
       const int v = fit_[f];
       const std::vector<int>& s = seq_[v];
       const int len = s.size();
-      XcBest xb(best, XcB(v, len));  // [d23b]
+      XcBest xb(best, XcB(v, len) + RgBias(v, c));  // [d23b] [d25b]
       const int64_t* rc = row_c;
       const int64_t* cl = col_c;
       bool limited = false;
@@ -53,6 +53,7 @@
         }
         if (Blink()) continue;
         int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
+        if (op_try_) [[unlikely]] delta = OpPrice(delta, c);  // [d25h]
         if constexpr (kTc) {
           if (delta < best) delta += TimeCostOf(&c, 1, v).cost;
         }
@@ -160,6 +161,25 @@
                 }
               }
             }
+          }
+          prev = next;
+        }
+        continue;
+      }
+      if (rg_on_) [[unlikely]] {  // [d25d] cost first, then the range checks
+        const int64_t room = limited ? d_.limit[v] - rlen_[v] : 0;
+        int prev = i0 > 0 ? sp[i0 - 1] : 0;
+        for (int i = i0; i <= len; ++i) {
+          const int next = i < len ? sp[i] : 0;
+          int64_t delta = cl[prev] + rc[next] - arc[i];
+          if (!Blink() && delta < best && gs_beats(&delta, best, prev, next) &&
+              (!limited ||
+               lcol[prev] + lrow[next] - lmv[prev * n + next] <= room) &&
+              run_ok(i)) {
+            best = delta;
+            best_v = v;
+            best_pos = i;
+            best_fresh = false;
           }
           prev = next;
         }

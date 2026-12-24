@@ -19,7 +19,7 @@ namespace {
 
 // RoutingDimension keeps the dependent classes private; explicit
 // instantiation may name a private member (same trick as FastIlsTdtRob).
-// Clean alternative: public getters in routing.h (see par/d23d/HOOKS.md).
+// Clean alternative: public getters in routing.h.
 template <typename Tag, typename Tag::type M>
 struct FastIlsDepRob {
   friend typename Tag::type FastIlsDepGet(Tag) { return M; }

@@ -18,6 +18,7 @@ struct FastIlsDimensions {
   const RoutingDimension* gspan = nullptr;
   std::vector<const RoutingDimension*> xlen;  // [d24a] extra length limits
   const RoutingDimension* time2 = nullptr;    // [d24a] second time dimension
+  std::vector<const RoutingDimension*> rg;    // [d25b] range dimensions (fuel)
 };
 
 bool IsLengthFastIlsDimension(const RoutingModel& model,
@@ -78,6 +79,7 @@ bool FastIlsBreaksSupported(const RoutingModel& model,
                             const RoutingDimension* dim) {
   int why = 0;
   const bool ok = FastIlsBreaksSupportedImpl(model, dim, &why);
+  if (!ok) FastIlsNote("breaks not supported", FastIlsBdWhy(why));  // [d25a]
   if (!ok && std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
     fprintf(stderr, "fastils: breaks not supported (reason %d%s)\n", why,
             FastIlsBdWhy(why));
@@ -258,6 +260,8 @@ bool IsTimeFastIlsDimension(const RoutingModel& model,
     if (model.IsStart(i)) continue;
     const IntVar* cumul = dim->CumulVar(i);
     if (!contiguous(cumul) && timed) {
+      FastIlsNote("multi-interval time windows with breaks or soft upper "  // [d25a]
+                  "bounds", "unsupported");
       if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
         fprintf(stderr, "fastils: multi-interval time windows with breaks or "
                         "soft upper bounds unsupported\n");

@@ -1,5 +1,5 @@
 // Fragment of routing_ils.cc (textual include): [d23e] dock limit, data part
-// (no RoutingModel: also compiled alone by par/d23e/test with mock routes).
+// (no RoutingModel: can be compiled alone, with mock routes).
 //
 // Model (official vrp_resources / cvrptw_with_resources pattern, recognized
 // by routing_ils_fast_dock_model.inc): vehicle v may load at the depot during

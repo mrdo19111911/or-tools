@@ -82,6 +82,8 @@ void HandleResult<void>(PyObject * pyresult) {
 template <typename ReturnT, typename... Args>
 static ReturnT InvokePythonCallableReturning(PyObject* pyfunc,
                                              const char* format, Args... args) {
+  // [d25a] Keep the first error: no call with an exception already pending.
+  if (PyErr_Occurred()) return ReturnT();
   // The const_cast is safe (it's here only because the python API is not
   // const-correct).
   return HandleResult<ReturnT>(

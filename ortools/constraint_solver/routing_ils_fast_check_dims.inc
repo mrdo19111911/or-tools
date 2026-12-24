@@ -57,6 +57,7 @@ void FastIlsCheckDims(const RoutingModel& model, const FastIlsData& data,
   int& problems = x.problems;
   int64_t& gs_max = x.gs_max;
   for (const RoutingDimension* dim : model.GetDimensions()) {
+    if (FastIlsRgIs(dims, dim)) continue;  // [d25b] FastIlsCheckRg
     int64_t total = 0;
     int64_t p = model.Start(v);
     for (const int64_t i : path) {
@@ -116,7 +117,7 @@ void FastIlsCheckDims(const RoutingModel& model, const FastIlsData& data,
       // [patch pd] Running cumul (no slack) from 0 against the cumul
       // ranges and the vehicle capacity at every visit (negative demands
       // of deliveries).
-      int64_t x = 0;
+      int64_t x = FastIlsSlIs(model, dim) ? FastIlsSlStart(model, dim, v) : 0;  // [d25e]
       int64_t q = model.Start(v);
       for (const int64_t i : path) {
         x = CapAdd(x, dim->GetTransitValue(q, i, v));

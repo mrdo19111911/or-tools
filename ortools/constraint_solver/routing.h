@@ -1486,6 +1486,24 @@ class OR_DLL RoutingModel {
   /// CumulVar(p) <= CumulVar(d); this convention satisfies them).
   void SetIlsFastPath(bool enabled) { ils_fast_path_ = enabled; }
   bool ils_fast_path_ = false;
+  /// [d25a] Strict mode: when the fast path refuses the model or the restore
+  /// check of its routes fails, the solve returns null (with a reason, and
+  /// status ROUTING_NOT_SOLVED if the model was refused) instead of running the
+  /// original search. true also enables the fast path. Environment variable
+  /// ORT_ILS_FAST_STRICT=1: same for every model with SetIlsFastPath(true).
+  void SetIlsFastPathStrict(bool strict);
+  bool ils_fast_path_strict() const;
+  /// [d25a] Why the last solve did not (entirely) use the fast path; empty if
+  /// it did. Also set without the strict mode.
+  std::string ils_fast_path_reason() const;
+#ifndef SWIG
+  /// [d25a] SolveFromAssignmentsWithParameters on the fast path (called by it
+  /// when SetIlsFastPath(true); ILS parameters are filled in if needed).
+  const operations_research::Assignment* SolveWithIlsFastPath(
+      const std::vector<const operations_research::Assignment*>& assignments,
+      const RoutingSearchParameters& parameters,
+      std::vector<const operations_research::Assignment*>* solutions);
+#endif
   /// Given a "source_model" and its "source_assignment", resets
   /// "target_assignment" with the IntVar variables (nexts_, and vehicle_vars_
   /// if costs aren't homogeneous across vehicles) of "this" model, with the
@@ -2810,6 +2828,10 @@ class OR_DLL RoutingModel {
   LocalSearchOperator* primary_ls_operator_ = nullptr;
   LocalSearchOperator* secondary_ls_operator_ = nullptr;
   std::vector<operations_research::IntVar*> extra_vars_;
+  // [d25m] routing_ils_fast_auto_plain.inc
+  friend class FastIlsArcMemo;
+  friend bool FastIlsPlainOk(RoutingModel* model, const Assignment** solution,
+                             const RoutingSearchParameters& parameters);
   std::vector<IntervalVar*> extra_intervals_;
   std::vector<LocalSearchOperator*> extra_operators_;
   absl::flat_hash_map<FilterOptions, LocalSearchFilterManager*>

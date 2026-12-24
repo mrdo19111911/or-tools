@@ -14,7 +14,11 @@
 // - safety nets (exact recomputation): XlRouteOk (PopRoutesOk),
 //   XlNetOk (main loop), XlAllOk (end of Init).
 // Recreate runs its generic scan when td.on() (hetero_ and ext_ set).
-  void XlDirty(int v) { xd_[v] = 1; }
+  void XlDirty(int v) {
+    xd_[v] = 1;
+    if (rg_on_) RgDirty(v);  // [d25b]
+    if (uc_on_) UcDirty(v);  // [d25c]
+  }
   // Lengths and schedule of s (len visits) under vehicle w; false if a limit
   // or a window is broken.
   bool XlCompute(const int* s, int len, int w, int64_t* lens,
@@ -94,6 +98,8 @@
     }
   }
   void XlSel(int v, int c) {
+    if (rg_on_) RgSel(v, c);  // [d25b]
+    if (uc_on_) UcSel(v, c);  // [d25c]
     XlEnsure(v);
     xsbad_ = xbad_[v];
     const std::vector<int>& s = seq_[v];
@@ -103,12 +109,14 @@
   // Gap i (between prev and next) of the selected route.
   bool XlGap(int i, int prev, int next) const {
     if (xsbad_) return false;
+    if (rg_on_ && !RgGap(i, prev, next)) return false;  // [d25b]
     const int n = d_.m + 1;
     for (int e = 0; e < xk_; ++e) {
       if (xc_[e][prev] + xr_[e][next] - xm_[e][prev * n + next] > xroom_[e]) {
         return false;
       }
     }
+    if (uc_on_ && !UcGap(i)) return false;  // [d25c]
     if (!xt2_) return true;
     const int64_t ec = std::max(xo_, xE_[i] + xtc_[prev]);
     return ec <= xcl_ && ec + xtr_[next] <= xL2_[i + 1];
@@ -124,12 +132,15 @@
     L[1] = xt2_ ? d_.td.te[v] : 0;
     XlSet(v, nullptr, 0, lens, E, L, c);
     xsbad_ = false;
+    if (rg_on_) RgSelEmpty(v, c);  // [d25b]
+    if (uc_on_) UcSel(v, c);  // [d25c]
     return XlGap(0, 0, 0);
   }
   // Pickup c at gap i, delivery c2 at gap j >= i of route v (both inserted).
   bool XlPairOk(int v, int i, int c, int j, int c2) {
     XlEnsure(v);
     if (xbad_[v]) return false;
+    if (uc_on_ && !UcPair(v, i, c, j, c2)) return false;  // [d25c]
     const FastIlsTdim& t = d_.td;
     const std::vector<int>& s = seq_[v];
     const int len = s.size();
@@ -173,15 +184,19 @@
     if (d_.td.SameVeh(v, w)) {
       if (xbad_[v]) return false;
       XlSel(v, c);
-      return true;
+      if (uc_on_ && !UcUpSel(v, w, c)) return false;  // [d25c]
+      return !rg_on_ || RgUpSel(v, w, c);  // [d25b]
     }
     if (!XlCompute(s.data(), s.size(), w, xul_, &xuE_, &xuL_)) return false;
     xsbad_ = false;
     XlSet(w, s.data(), s.size(), xul_, xt2_ ? xuE_.data() : nullptr,
           xt2_ ? xuL_.data() : nullptr, c);
-    return true;
+    if (uc_on_ && !UcUpSel(v, w, c)) return false;  // [d25c]
+    return !rg_on_ || RgUpSel(v, w, c);  // [d25b]
   }
   bool XlUpFits(int v, int w) const {
+    if (rg_on_ && !RgUpFits(v, w)) return false;  // [d25b]
+    if (uc_on_ && !UcUpFits(v, w)) return false;  // [d25c]
     XlEnsure(v);
     if (d_.td.SameVeh(v, w)) return !xbad_[v];
     const std::vector<int>& s = seq_[v];
@@ -191,16 +206,18 @@
   bool XlRouteOk(int v) {
     xd_[v] = 1;
     XlEnsure(v);
-    return !xbad_[v];
+    return !xbad_[v] && (!rg_on_ || RgRouteOk(v));  // [d25b]
   }
   // Touched routes (main loop, after Recreate).
   bool XlNetOk() {
+    if (uc_on_ && !UcNetOk()) return false;  // [d25c]
     for (const int v : touched_) {
       if (!XlRouteOk(v)) return false;
     }
     return true;
   }
   bool XlAllOk() {
+    if (uc_on_ && !UcAllOk()) return false;  // [d25c]
     for (int v = 0; v < d_.num_vehicles; ++v) {
       if (!XlRouteOk(v)) return false;
     }
@@ -208,7 +225,7 @@
   }
 
   // Members (initialized in this order, after d_).
-  const bool xl_on_ = d_.td.on();
+  const bool xl_on_ = d_.td.on() || d_.rg.on || d_.uc.on;  // [d25b] [d25c]
   const int xk_ = d_.td.k;
   const bool xt2_ = d_.td.t2;
   mutable std::vector<char> xd_ = std::vector<char>(xl_on_ ? d_.num_vehicles : 0, 1);

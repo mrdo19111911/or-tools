@@ -1,8 +1,11 @@
 // Fragment of routing_ils.cc (textual include): BuildFastIlsData.
 namespace {
 
-FastIlsData BuildFastIlsData(const RoutingModel& model) {
+// [d25m] Not valid if fastils_read_late: `deadline` came first.
+FastIlsData BuildFastIlsData(const RoutingModel& model, absl::Time deadline) {
   FastIlsData d;
+  fastils_read_deadline = deadline;
+  fastils_read_late = false;
   const int64_t size = model.Size();
   d.num_vehicles = model.vehicles();
   d.index_to_local.assign(size, -1);
@@ -48,6 +51,7 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
   d.num_cost_classes =
       FastIlsBuildMatrices(model, d.local_to_index, group, rep, keys,
                            FastIlsCostFn(model), false, &d.dist, &d.cost_class);
+  if (fastils_read_late) return d;  // [d25m]
   d.fixed.resize(d.num_vehicles);
   for (int v = 0; v < d.num_vehicles; ++v) {
     d.fixed[v] = model.GetFixedCostOfVehicle(v);
@@ -229,7 +233,7 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
     d.sub.assign(d.num_vehicles, kFastIlsInfinity);
     d.sdep = d.tsmax;
     for (int v = 0; v < d.num_vehicles; ++v) {
-      const int64_t ub = dim->GetSpanUpperBoundForVehicle(v);
+      const int64_t ub = FastIlsUcSpanUb(model, dim, v);  // [d25c]
       if (ub < dim->vehicle_capacities()[v]) d.sub[v] = ub;
       d.has_sub |= d.sub[v] < kFastIlsInfinity;
     }
@@ -251,6 +255,7 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
       return d;
     }
   }
+  if (fastils_read_late) return d;  // [d25m]
   FastIlsBuildStn(model, dims.time, &d);  // [c21]
   FastIlsBuildTdt(model, dims.time, &d);  // [d22a]
   FastIlsBuildDep(model, dims, &d);  // [d23d]
@@ -264,6 +269,17 @@ FastIlsData BuildFastIlsData(const RoutingModel& model) {
   FastIlsBuildDock(model, dims, &d);  // [d23e]
   FastIlsRtCombos(&d);  // [d23a]
   FastIlsBuildTdim(model, dims, &d);  // [d24a]
+  FastIlsBuildRg(model, dims, &d);  // [d25b]
+  FastIlsBuildCq(model, dims, &d);  // [d25d]
+  FastIlsBuildEb(model, dims, &d);  // [d25b]
+  FastIlsCqCaps(&d);  // [d25d] redundant capacities, after FastIlsBuildEb
+  FastIlsBuildUc(model, &d);  // [d25c]
+  if (const auto uc = FastIlsUcGet(model); uc && uc->next_cut && d.valid) {
+    // [d25p] A cut arc costs more than any other (FastIlsUcCutArcs).
+    const int64_t top = *std::max_element(d.dist.begin(), d.dist.end());
+    if (top >= int64_t{1} << 44) d.uc_cut = top;
+  }
+  FastIlsBuildSl(model, dims, &d);  // [d25e] loaded starts
   FinalizeFastIlsData(&d);
   return d;
 }

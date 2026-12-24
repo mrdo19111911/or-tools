@@ -248,9 +248,9 @@
                                                          &best_pos, &up_w);
         }
       }
-      if (kExt && rl_on_) [[unlikely]] {  // [d22c] with a new reload
-        RlTryInsert<kTw, kTc>(c, best, best_v, best_pos, up_w);
-      }
+      if (kExt && rl_on_) [[unlikely]] RlTryInsert<kTw, kTc>(c, best, best_v, best_pos, up_w);  // [d22c]
+      if (kExt && rg_on_) [[unlikely]]  // [d25b] with a new refuel station
+        RgTryInsert(c, nfit, can_open, cmask, best, best_v, best_pos, up_w, best_fresh);
       if constexpr (kExt) {  // [dot20b] cheapest member of a disjunction
         if (comp_end_ >= 0) [[unlikely]] {
           const int64_t r = DjCompStep(ri, best_v >= 0 ? best : kFastIlsInfinity);
@@ -260,12 +260,12 @@
         }
       }
       if constexpr (kExt) {
-        // [patch] Leave an optional visit out when it is cheaper.
+        if (ps_price_ > 0 && PsLater(c, best, best_v)) [[unlikely]] continue;  // [d25k]
         int64_t pc = d_.penalty[c];
         if (forced != -1) [[unlikely]] {  // [dot17] the group decides at once
           pc = forced >= 0 ? -1 : GroupPenalty(c);
         }
-        if (dj_any_) [[unlikely]] pc = DjPc(c, pc);  // [dot20]
+        if (dj_pc_) [[unlikely]] pc = uc_on_ ? UcPc(c, pc) : DjPc(c, pc);  // [dot20] [d25c]
         if (pc >= 0 && (best_v < 0 || best > pc ||
                         (forced == -2 && grp_init_drop_))) {
           if (forced == -2) grp_drop_[d_.grp[c] - 1] = rc_stamp_;
@@ -288,9 +288,9 @@
         if (inc_) imask_[best_v] |= d_.ibit[c];  // [patch inc]
       }
       if (rl_on_ && rl_pick_ >= 0) [[unlikely]] {  // [d22c]
-        RlApply(c, best_v, best_pos);
-        continue;
+        RlApply(c, best_v, best_pos); continue;
       }
+      if (rg_on_ && RgApply(best_v, best_fresh)) [[unlikely]] continue;  // [d25b]
       ScanApply<kHetero, kTw, kPd, kBrk, kGs>(c, n, best_v, best_pos,
                                              best_fresh, row_c, col_c, lrow,
                                              lcol, lmv, grow, gcol, gmv,

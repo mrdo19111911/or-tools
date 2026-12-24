@@ -59,6 +59,20 @@ bool FastIlsGroupVehicles(const RoutingModel& model,
 // node 0: start in row 0, end in column 0; [0] is f(start, end) if
 // with_start_end, else 0), merges identical matrices and appends them to
 // *out; (*cls)[v] is the matrix of v. Returns the number of matrices.
+// [d25m] Time by which the matrices must be read (set by BuildFastIlsData);
+// after it the rows are left 0 and fastils_read_late is set.
+thread_local absl::Time fastils_read_deadline = absl::InfiniteFuture();
+thread_local bool fastils_read_late = false;
+
+// Whether the rest of a matrix cannot be read in time, after `rows` of `n` rows:
+// told from the first ones, so that the time is not lost.
+bool FastIlsReadTooSlow(absl::Time start, int rows, int n) {
+  const absl::Time now = absl::Now();
+  if (now > fastils_read_deadline) return true;
+  return rows > 0 && now - start > absl::Milliseconds(10) &&
+         (now - start) / rows * (n - rows) > 1.1 * (fastils_read_deadline - now);
+}
+
 int FastIlsBuildMatrices(const RoutingModel& model,
                          const std::vector<int64_t>& local_to_index,
                          const std::vector<int>& group,
@@ -85,8 +99,11 @@ int FastIlsBuildMatrices(const RoutingModel& model,
     if (same_key >= 0) {
       std::copy_n(out->data() + nn * same_key, nn, mat.data());
     } else {
+      const absl::Time read_start = absl::Now();
       for (int a = 1; a < n; ++a) {
         const int64_t ia = local_to_index[a];
+        fastils_read_late |= FastIlsReadTooSlow(read_start, a - 1, n);  // [d25m]
+        if (fastils_read_late) break;
         for (int b = 1; b < n; ++b) {
           mat[static_cast<size_t>(a) * n + b] =
               a == b ? 0 : f(v, ia, local_to_index[b]);
@@ -164,8 +181,12 @@ int64_t FastIlsPenalty(const RoutingModel& model, int64_t i) {
   const auto& disjunctions = model.GetDisjunctionIndices(i);
   if (disjunctions.empty() || model.ActiveVar(i)->Min() == 1) return -1;
   if (FastIlsDisjMultiIndex(model, i)) return 0;  // [dot20] see dj
-  const int64_t penalty = model.GetDisjunctionPenalty(disjunctions[0]);
-  return penalty < 0 ? -1 : penalty;
+  int64_t penalty = 0;  // [d25b] sum (FastIlsSingleDisjs)
+  for (const auto dj : disjunctions) {
+    if (model.GetDisjunctionPenalty(dj) < 0) return -1;
+    penalty = CapAdd(penalty, FastIlsPdjShare(model, dj, i));  // [d25e]
+  }
+  return penalty;
 }
 
 }  // namespace

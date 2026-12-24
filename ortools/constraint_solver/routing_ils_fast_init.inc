@@ -84,20 +84,24 @@
            const std::function<bool(int64_t, int64_t)>& poll) {
     const absl::Time start = absl::Now();
     const double run_t0 = pop_t0_ > 0 ? pop_t0_ : cfg_.t0;  // [d23g]
+    SgBegin();  // [d25p]
     double temperature = run_t0;
     const double ratio = (pop_tf_ > 0 ? pop_tf_ : cfg_.tf) / run_t0;  // [d23g]
     while (true) {
       if ((iterations_ & 255) == 0) {
         const absl::Time now = absl::Now();
         const double progress = absl::FDivDuration(now - start, time_limit);
-        if (progress >= 1.0) break;
+        // No time left (callers pass differences): progress would stay negative.
+        if (progress >= 1.0 || time_limit <= absl::ZeroDuration()) break;
         temperature = run_t0 * std::pow(ratio, progress);  // [d23g]
+        op_late_ = cfg_.auto_t || progress >= kOpStart;  // [d25h]
         if (poll && !poll(best_cost_, iterations_)) break;
       }
       ++iterations_;
       const uint64_t tA = Tsc();
       bak_used_ = used_;
       Ruin();
+      if (op_on_) [[unlikely]] OpRuin();  // [d25h] group of left-out visits
       if (dep_on_) [[unlikely]] DepFleetRuin();  // [d23d] route removal
       if (dj_any_) [[unlikely]] DjAfterRuin();  // [dot20]
       if (pa_any_) [[unlikely]] PaCommit();  // [dot20 pdalt] new log
@@ -127,6 +131,9 @@
           // [patch bal] Exact global span of the new routes.
           new_span = SpanCost();
           new_cost += new_span - span_;
+        }
+        if (probe_on_ && (d_.uc_cut == 0 || new_cost - cost_ < d_.uc_cut / 2)) [[unlikely]] {
+          ProbeNote(new_cost - cost_);  // [d25m] [d25p] not with a cut arc
         }
         const double threshold =
             static_cast<double>(cost_) - temperature * std::log(Uniform());
@@ -161,6 +168,7 @@
       touched_.clear();
       prof_rest_ += Tsc() - tC;
       prof_accept_ += accept;
+      if (sg_on_) [[unlikely]] SgSteps(temperature);  // [d25p]
       DCHECK((iterations_ & 4095) != 0 || FullCost() == cost_);
     }
     if (std::getenv("ORT_ILS_FAST_PROFILE") != nullptr) {
@@ -191,6 +199,7 @@
     std::fill(is_touched_.begin(), is_touched_.end(), 0);
     for (int v = 0; v < d_.num_vehicles; ++v) {
       seq_[v] = routes[v];
+      if (!d_.uc.ban.empty() && d_.uc.ban[v]) seq_[v].clear();  // [d25c] kept empty
       if (pd_) {
         // [patch pd] A pair not on one route with its pickup first is left
         // out (inserted again by the recreate).
@@ -230,6 +239,7 @@
     removed_.clear();
     pulled_.clear();
     dropped_now_.clear();
+    op_try_ = false;  // [d25h]
     used_ = 0;
     for (int c = 1; c <= d_.m; ++c) {
       if (route_of_[c] < 0) removed_.push_back(c);

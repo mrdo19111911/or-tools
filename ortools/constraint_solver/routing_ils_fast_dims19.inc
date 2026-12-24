@@ -86,7 +86,7 @@ bool FastIlsTime19Ok(const RoutingModel& model, const RoutingDimension* dim,
   }
   bool sub = false;
   for (int v = 0; v < model.vehicles(); ++v) {
-    sub |= dim->GetSpanUpperBoundForVehicle(v) < dim->vehicle_capacities()[v];
+    sub |= FastIlsUcSpanUb(model, dim, v) < dim->vehicle_capacities()[v];  // [d25c]
   }
   if (*early && (ot || sub)) {
     return FastIlsWhy(

@@ -168,11 +168,28 @@ std::unique_ptr<RuinProcedure> MakeRuinProcedure(
                              num_neighbors_for_route_selection);
   }
 
+  // [d25a] Parameters without ruin strategy (the default ones; refused by the
+  // validation unless use_iterated_local_search is false): SISR, not a crash.
+  if (parameters.ruin_strategies().empty()) {
+    LOG(WARNING) << "ILS without ruin strategy (use_iterated_local_search not "
+                    "set?): using SISR.";
+    RuinStrategy ruin;
+    ruin.mutable_sisr()->set_max_removed_sequence_size(10);
+    ruin.mutable_sisr()->set_avg_num_removed_visits(10);
+    ruin.mutable_sisr()->set_bypass_factor(0.01);
+    return MakeRuinProcedure(model, rnd, ruin,
+                             num_neighbors_for_route_selection);
+  }
+
   return std::make_unique<CompositeRuinProcedure>(
       model,
       MakeRuinProcedures(model, rnd, parameters.ruin_strategies(),
                          num_neighbors_for_route_selection),
-      parameters.ruin_composition_strategy(), rnd);
+      // [d25a] UNSET (parameters not validated): sequentially, not a crash.
+      parameters.ruin_composition_strategy() == RuinCompositionStrategy::UNSET
+          ? RuinCompositionStrategy::RUN_ALL_SEQUENTIALLY
+          : parameters.ruin_composition_strategy(),
+      rnd);
 }
 
 // Returns a recreate procedure based on the given parameters.

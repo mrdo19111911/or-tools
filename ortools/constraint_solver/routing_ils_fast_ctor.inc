@@ -47,7 +47,8 @@
     // [patch bal] The global span uses the generic (hetero_) recreate.
     gs_ = d_.has_gs;
     hetero_ = d_.num_cost_classes > 1 || d_.has_limit || num_classes_ > 1 ||
-              tw_ || pd_ || gs_ || d_.td.on();  // [d24a]
+              tw_ || pd_ || gs_ || d_.td.on() ||  // [d24a]
+              d_.rg.on || d_.uc.on;  // [d25b] [d25c]
     if (gs_) {
       glen_.assign(nv, 0);
       bak_glen_.assign(nv, 0);
@@ -148,7 +149,7 @@
     inc_ = d_.has_inc;
     ext_ = d_.has_optional || d_.has_allowed || d_.max_routes < nv || pd_ ||
            inc_ || !d_.grp.empty() || d_.rt.on ||  // [dot13] groups [d23a]
-           d_.td.on();  // [d24a]
+           d_.td.on() || d_.rg.on || d_.uc.on;  // [d24a] [d25b] [d25c]
     if (inc_) {
       imask_.assign(nv, 0);
       bak_imask_.assign(nv, 0);

@@ -31,16 +31,16 @@
     return !d_.has_allowed || (((rmask_[v] >> d_.md.vbit[w]) & 1) &&  // [d23c]
                                (!wa_on_ || WaRoute(v, w)));  // [d24b]
   }
-  uint64_t Tsc() const { return prof_on_ ? __rdtsc() : 0; }
+  uint64_t Tsc() const { return prof_on_ ? ORT_FAST_TSC() : 0; }
   void PrefetchRow(int c) const {
     const int n = d_.m + 1;
     const char* r = reinterpret_cast<const char*>(
         &d_.dist[static_cast<size_t>(c) * n]);
-    for (int o = 0; o < n * 8; o += 64) _mm_prefetch(r + o, _MM_HINT_T0);
+    for (int o = 0; o < n * 8; o += 64) ORT_FAST_PREFETCH(r + o);
     if (!symmetric_) {
       const char* t = reinterpret_cast<const char*>(
           dt_base_[0] + static_cast<size_t>(c) * n);  // [d24c]
-      for (int o = 0; o < n * 8; o += 64) _mm_prefetch(t + o, _MM_HINT_T0);
+      for (int o = 0; o < n * 8; o += 64) ORT_FAST_PREFETCH(t + o);
     }
   }
   double Uniform() {

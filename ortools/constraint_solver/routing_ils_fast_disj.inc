@@ -13,6 +13,7 @@
 // disjunctions of a removed member half of the time (DjAfterRuin), so other
 // members get a chance to replace it.
   bool dj_any_ = false;
+  bool dj_pc_ = false;  // [d25c] dj_any_ or user constraints: one test in the scan
   std::vector<int64_t> djc_, djw_, djs_;
   std::vector<int64_t> djp_;  // members of g in removed_ not handled yet
   std::vector<int> dj_touch_;
@@ -25,6 +26,7 @@
   // Constructor hook (last line of the constructor).
   void DjSetup() {
     dj_any_ = d_.dj.Any();
+    dj_pc_ = dj_any_ || d_.uc.on;  // [d25c]
     if (!dj_any_) return;
     const int ng = d_.dj.Num();
     djc_.assign(ng, 0);

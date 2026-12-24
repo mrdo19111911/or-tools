@@ -23,6 +23,9 @@ class FastIlsSlope {
   }
   int64_t Min() const { return m_; }
   bool Bad() const { return bad_; }
+  // [d25j] The minimum is reached on [ArgLo(), ArgHi()] (both bounds clamped).
+  int64_t ArgLo() const { return l_.front().first + off_l_; }
+  int64_t ArgHi() const { return r_.front().first + off_r_; }
   // t >= lo.
   void ClampLo(int64_t lo) {
     int64_t moved = 0;

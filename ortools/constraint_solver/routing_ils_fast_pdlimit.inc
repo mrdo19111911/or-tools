@@ -65,6 +65,7 @@ const char* FastIlsStnConflict(const RoutingModel& model,
 
 // Prints "fastils: <what> with <conflict>" (ORT_ILS_FAST_WHY): false.
 bool FastIlsStnWhy(const char* what, const char* conflict) {
+  FastIlsNote(what, conflict);  // [d25a]
   if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
     fprintf(stderr, "fastils: %s with %s\n", what, conflict);
   }

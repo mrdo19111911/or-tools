@@ -159,6 +159,8 @@
       if (!d_.grp.empty()) [[unlikely]] RemoveGroupMates(v);  // [dot13]
       if (rl_on_) [[unlikely]] RlFixRuin(v);  // [d22c]
       if (rt_on_) [[unlikely]] RtFixRuin(v);  // [d23a]
+      if (rg_on_) [[unlikely]] RgFixRuin(v);  // [d25b]
+      if (d_.stock) [[unlikely]] SlFixRuin(v);  // [d25e]
       RebuildArcs(v);
       if (seq_[v].empty()) {
         emptied_.push_back(v);
@@ -231,6 +233,8 @@
       std::sort(removed_.begin(), removed_.end(),
                 [key](int a, int b) { return key[a] < key[b]; });
     }
+    if (op_on_) [[unlikely]] OpSort();  // [d25h]
+    if (op_on_) [[unlikely]] PsBegin();  // [d25k]
     if (!d_.grp.empty()) [[unlikely]] GroupsTogether();  // [dot13]
     if (rt_on_) [[unlikely]] RtSort();  // [d23a] providers first
     if (type_order_) {
@@ -248,6 +252,8 @@
       std::stable_sort(removed_.begin(), removed_.end(),
                        [&key](int a, int b) { return key(a) > key(b); });
     }
+    if (d_.stock) [[unlikely]] SlSort();  // [d25e]
+    if (rg_on_ || rgb_on_) [[unlikely]] RgBegin();  // [d25b] stations last
   }
   int FitsFlag(int v, int c) const {
     bool f = true;

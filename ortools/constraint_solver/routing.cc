@@ -587,6 +587,7 @@ RoutingModel::RoutingModel(const RoutingIndexManager& index_manager,
 }
 
 void RoutingModel::Initialize() {
+  const FastIlsOwnScope own_scope(this);  // [d25c]
   const int size = Size();
   // Next variables
   solver_->MakeIntVarArray(size, 0, size + vehicles_ - 1, "Nexts", &nexts_);
@@ -614,6 +615,8 @@ void RoutingModel::Initialize() {
 
 RoutingModel::~RoutingModel() {
   SetIlsFastProgressCallback(this, nullptr);  // [dot13]
+  FastIlsOwnForget(this);  // [d25c]
+  FastIlsForget(this);  // [d25a]
   gtl::STLDeleteElements(&dimensions_);
 
   // State dependent transit callbacks.
@@ -743,6 +746,7 @@ int RoutingModel::RegisterCumulDependentTransitCallback(
 }
 
 void RoutingModel::AddNoCycleConstraintInternal() {
+  const FastIlsOwnScope own_scope(this);  // [d25c]
   if (no_cycle_constraint_ == nullptr) {
     no_cycle_constraint_ = solver_->MakeNoCycle(nexts_, active_);
     solver_->AddConstraint(no_cycle_constraint_);
@@ -816,6 +820,7 @@ bool RoutingModel::InitializeDimensionInternal(
     const std::vector<int>& state_dependent_evaluator_indices,
     int64_t slack_max, bool fix_start_cumul_to_zero,
     RoutingDimension* dimension) {
+  const FastIlsOwnScope own_scope(this);  // [d25c]
   DCHECK(dimension != nullptr);
   DCHECK_EQ(vehicles_, evaluator_indices.size());
   DCHECK((dimension->base_dimension_ == nullptr &&
@@ -2579,6 +2584,7 @@ void RoutingModel::CloseModelWithParameters(
     LOG(WARNING) << "Model already closed";
     return;
   }
+  const FastIlsOwnScope own_scope(this);  // [d25c]
   closed_ = true;
 
   // Setup the time limit to be able to check it while closing the model.
@@ -3002,6 +3008,7 @@ void RoutingModel::CloseModelWithParameters(
   }
   solver_->AddConstraint(solver_->MakePathPrecedenceConstraint(
       nexts_, pickup_delivery_precedences, lifo_vehicles, fifo_vehicles));
+  if (!pickup_delivery_precedences.empty()) FastIlsOwnSilent(this);  // [d25c]
 
   // Add ordered activity group constraints.
   for (const auto& disjunctions : ordered_activity_groups_) {
@@ -3048,6 +3055,7 @@ void RoutingModel::CloseModelWithParameters(
     if (!path_precedences.empty()) {
       solver_->AddConstraint(solver_->MakePathTransitPrecedenceConstraint(
           nexts_, dimension->transits(), path_precedences));
+      FastIlsOwnSilent(this);  // [d25c]
     }
 
     // Dimension node precedences.
@@ -3279,6 +3287,7 @@ const Assignment* RoutingModel::FastSolveFromAssignmentWithParameters(
                 << search_parameters.local_search_metaheuristic();
     return nullptr;
   }
+  ils_iterations_ = 0;  // [d25m]
   const int64_t start_time_ms = solver_->wall_time();
   QuietCloseModelWithParameters(search_parameters);
   UpdateSearchFromParametersIfNeeded(search_parameters);
@@ -3320,6 +3329,10 @@ const Assignment* RoutingModel::SolveFromAssignmentsWithParameters(
     const std::vector<const Assignment*>& assignments,
     const RoutingSearchParameters& parameters,
     std::vector<const Assignment*>* solutions) {
+  if (ils_fast_path_) {  // [d25a]
+    return SolveWithIlsFastPath(assignments, parameters, solutions);
+  }
+  ils_iterations_ = 0;  // [d25m]
   const int64_t start_time_ms = solver_->wall_time();
   QuietCloseModelWithParameters(parameters);
   UpdateSearchFromParametersIfNeeded(parameters);
@@ -3558,6 +3571,9 @@ const Assignment* RoutingModel::SolveFromAssignmentsWithParameters(
   }
 }
 
+#include "ortools/constraint_solver/routing_ils_slow_guard.inc"  // [d25i]
+#include "ortools/constraint_solver/routing_ils_fast_auto_plain.inc"  // [d25m]
+
 const Assignment* RoutingModel::SolveWithIteratedLocalSearch(
     const RoutingSearchParameters& parameters) {
   return SolveFromAssignmentWithIteratedLocalSearch(nullptr, parameters);
@@ -3595,13 +3611,36 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
   // such costs its perturbations can reach a solution with an unbound
   // cost variable once it gets time to run). [dot18] Also for the first
   // solution strategy (breaks with soft bounds spent the whole time there).
-  if (ils_fast_path_ && FastIlsIsApplicable(*this)) {
+  // [d25m] Slow callbacks (Python): the checks must read them within a share of
+  // the time, larger if the first solution is given.
+  std::optional<FastIlsArcMemo> memo;
+  if (ils_fast_path_) memo.emplace(this);
+  const bool fast_ok =
+      ils_fast_path_ &&
+      memo->Gate(*this, absl::Now() + (initial_assignment != nullptr ? 0.6 : 0.3) *
+                                          GetTimeLimit(parameters));  // [d25a]
+  if (ils_fast_path_ && !fast_ok && FastIlsNoFallback(*this)) {
+    status_ = RoutingSearchStatus::ROUTING_NOT_SOLVED;
+    return nullptr;
+  }
+  if (fast_ok) {
     RegularLimit* const limit = GetOrCreateLimit();
     const absl::Duration limit_time = limit->duration_limit();
     const int64_t limit_branches = limit->branches();
     const int64_t limit_failures = limit->failures();
     const int64_t limit_solutions = limit->solutions();
-    limit->UpdateLimits(limit_time, limit_branches, limit_failures, 1);
+    // [d25m] The limits may be those of an earlier search with less time.
+    const absl::Duration first_time = FastIlsFirstTime(
+        *this, std::max(absl::ZeroDuration(),
+                        GetTimeLimit(parameters) -
+                            absl::Milliseconds(solver_->wall_time() -
+                                               start_time_ms)));
+    limit->UpdateLimits(first_time, limit_branches, limit_failures, 1);
+    if (ls_limit_ != nullptr) {
+      ls_limit_->UpdateLimits(first_time, std::numeric_limits<int64_t>::max(),
+                              std::numeric_limits<int64_t>::max(), 1);
+    }
+    time_buffer_ = absl::ZeroDuration();
     solver_->Solve(initial_db, monitors_);
     limit->UpdateLimits(limit_time, limit_branches, limit_failures,
                         limit_solutions);
@@ -3612,13 +3651,16 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
 
   Assignment* best_solution = collect_assignments_->last_solution_or_null();
   if (!best_solution) {
+    if (ils_fast_path_) {  // [d25a]
+      FastIlsSetReason(*this, FastIlsFailure::kNoFirstSolution,
+                       "no first solution found");
+    }
     return nullptr;
   }
 
   // [patch] Fast path: array-based SISR + simulated annealing, then a single
   // CP restore of the best routes.
-  if (ils_fast_path_ && explored_solutions < parameters.solution_limit() &&
-      FastIlsIsApplicable(*this)) {
+  if (fast_ok && explored_solutions < parameters.solution_limit()) {  // [d25a]
     Assignment* const initial_solution = solver_->MakeAssignment(best_solution);
     std::vector<std::vector<int64_t>> initial_routes;
     AssignmentToRoutes(*initial_solution, &initial_routes);
@@ -3692,9 +3734,21 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
       FastIlsSetResourceVars(*this, routes, assignment_);  // [d22b]
       // [dot15] Interbreak rules: break starts of a schedule of the routes
       // fixed first (see FastIlsBreakHints); without them if that fails.
-      const auto hints = FastIlsBreakHints(*this, routes);
-      if (!hints.empty()) {
+      auto hints = FastIlsBreakHints(*this, routes);
+      FastIlsRxFixes rx = FastIlsRxTimes(*this, routes);  // [d25g]
+      hints.insert(hints.end(), rx.breaks.begin(), rx.breaks.end());
+      // [d25j] Tried first; without these times if that fails.
+      const auto times = FastIlsScheduleTimes(*this, routes);
+      for (const bool timed : {true, false}) {
+        if (timed && times.empty()) continue;
+        if (!timed && hints.empty() && rx.cumuls.empty()) continue;
         Assignment* const fixed = solver_->MakeAssignment();
+        for (const auto& [cumul, value] : rx.cumuls) {
+          fixed->Add(cumul)->SetValue(value);
+        }
+        for (const auto& [cumul, value] : times) {  // [d25j]
+          if (timed) fixed->Add(cumul)->SetValue(value);
+        }
         for (const auto& [interval, start] : hints) {
           fixed->Add(interval)->SetStartRange(start, start);
         }
@@ -3705,6 +3759,9 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
             monitors);
         if (collect_assignments_->solution_count() == 1) {
           return collect_assignments_->solution(0);
+        }
+        if (timed && std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
+          fprintf(stderr, "fastils: schedule refused by CP\n");  // [d25j]
         }
       }
       solver_->Solve(restore_assignment_, monitors);
@@ -3727,6 +3784,9 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
       }
       if (checked == nullptr) {
         if (interrupt_cp_) return -1;
+        FastIlsSetReason(*this, FastIlsFailure::kCheckFailed,  // [d25a]
+                         "model has constraints the fast path does not know "
+                         "(restore check failed)");
         if (why) {
           fprintf(stderr,
                   "fastils: model has constraints the fast path does not know "
@@ -3735,6 +3795,9 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
         return 0;
       }
       if (checked->ObjectiveValue() != cost) {
+        FastIlsSetReason(*this, FastIlsFailure::kCheckFailed,  // [d25a]
+                         absl::StrCat("CP objective ", checked->ObjectiveValue(),
+                                      " differs from the fast cost ", cost));
         if (why) {
           fprintf(stderr,
                   "fastils: CP objective %lld differs from the fast cost %lld "
@@ -3776,6 +3839,10 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
         verify);
     ils_iterations_ = fast.iterations;
     if (fast.verify_failed) {
+      if (FastIlsNoFallback(*this)) {  // [d25a]
+        status_ = RoutingSearchStatus::ROUTING_NOT_SOLVED;
+        return nullptr;
+      }
       // [dot14] The model has constraints the fast path does not know: the
       // CP-based loop below runs with the time left from the initial solution.
       best_solution = initial_solution;
@@ -3791,15 +3858,32 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
       Assignment* restored = restore_routes(fast.routes, restore_monitors);
       // [dot14] If it fails, the routes last accepted by a restore check.
       if (restored == nullptr && !fast.verified_routes.empty()) {
+        FastIlsSetReason(*this, FastIlsFailure::kCheckFailed,  // [d25a]
+                         "restoring the best routes failed (last checked "
+                         "routes kept)");
         LOG(WARNING) << "Fast ILS: restoring the best routes failed (fast cost "
                      << fast.cost << "); restoring the last checked routes.";
         restored = restore_routes(fast.verified_routes, restore_monitors);
       }
       interrupt_cp_ = interrupted;
+      // [d25a] Strict mode: a failed final restore is an error.
+      if (FastIlsStrict(*this) &&
+          (restored == nullptr || restored->ObjectiveValue() != fast.cost)) {
+        if (ils_fast_path_reason().empty()) {
+          FastIlsSetReason(*this, FastIlsFailure::kCheckFailed,
+                           restored == nullptr
+                               ? "restoring the best routes failed"
+                               : "CP objective differs from the fast cost");
+        }
+        status_ = RoutingSearchStatus::ROUTING_NOT_SOLVED;
+        return nullptr;
+      }
       status_ = restored != nullptr ? RoutingSearchStatus::ROUTING_SUCCESS
                                     : RoutingSearchStatus::ROUTING_FAIL;
       if (restored == nullptr ||
-          restored->ObjectiveValue() > initial_solution->ObjectiveValue()) {
+          (restored->ObjectiveValue() > initial_solution->ObjectiveValue() &&
+           !FastIlsTimeDependent(*this) &&
+           !FastIlsRxFirstRefused(*this))) {  // [d25a] [d25g]
         LOG(WARNING) << "Fast ILS: restoring the best routes failed or got "
                         "worse (fast cost "
                      << fast.cost << "); returning the initial solution.";
@@ -3881,6 +3965,20 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
   const bool improve_perturbed_solution =
       ils_parameters.improve_perturbed_solution();
 
+  // [d25i] Only complete solutions are kept when SetIlsFastPath(true).
+  IlsSlowGuard guard(
+      ils_fast_path_, this,
+      ils_fast_path_ ? CreateSolutionFinalizer(parameters) : nullptr,
+      collect_one_assignment_, limit_, IlsSlowGuardTime(parameters),
+      extra_vars_);
+  Assignment* checked_solution = best_solution;
+  IlsSlowGuard::Verdict best_verdict =
+      guard.Check(&checked_solution, /*finalized=*/true);
+  if (checked_solution != best_solution) {
+    best_solution->CopyIntersection(checked_solution);
+    last_accepted_solution->CopyIntersection(checked_solution);
+  }
+
   while (update_time_limits() &&
          explored_solutions < parameters.solution_limit()) {
     ++ils_iterations_;
@@ -3908,10 +4006,30 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
     absl::Duration elapsed_time =
         absl::Milliseconds(solver_->wall_time() - start_time_ms);
 
-    if (best_acceptance_criterion->Accept({elapsed_time, explored_solutions},
-                                          neighbor_solution, best_solution)) {
-      best_solution->CopyIntersection(neighbor_solution);
+    bool new_best = best_acceptance_criterion->Accept(
+        {elapsed_time, explored_solutions}, neighbor_solution, best_solution);
+    // [d25i] The search itself goes on with the bounds, as before: a true
+    // objective would look worse than the bounds it is compared with.
+    const Assignment* new_solution = neighbor_solution;
+    if (guard.on() &&
+        (new_best || (best_verdict != IlsSlowGuard::kValid &&
+                      guard.HasBudget()))) {
+      Assignment* checked = neighbor_solution;
+      const IlsSlowGuard::Verdict verdict = guard.Check(&checked);
+      if (verdict == IlsSlowGuard::kInfeasible) continue;
+      if (verdict < best_verdict) {
+        new_best = true;
+      } else if (verdict > best_verdict) {
+        new_best = false;
+      } else if (checked->ObjectiveMin() !=
+                 neighbor_solution->ObjectiveMin()) {
+        new_best = best_acceptance_criterion->Accept(
+            {elapsed_time, explored_solutions}, checked, best_solution);
+      }
+      if (new_best) best_verdict = verdict;
+      new_solution = checked;
     }
+    if (new_best) best_solution->CopyIntersection(new_solution);
 
     if (reference_acceptance_criterion->Accept(
             {elapsed_time, explored_solutions}, neighbor_solution,
@@ -3923,6 +4041,21 @@ const Assignment* RoutingModel::SolveFromAssignmentWithIteratedLocalSearch(
     }
   }
 
+  if (best_verdict != IlsSlowGuard::kValid) {  // [d25i]
+    FastIlsSetReason(*this, FastIlsFailure::kCheckFailed,
+                     absl::StrCat(ils_fast_path_reason(),
+                                  "; no schedule found for the best routes"));
+  }
+  if (best_verdict == IlsSlowGuard::kInfeasible) {
+    LOG(WARNING) << "ILS: the routes found have no schedule that satisfies "
+                    "all constraints; no solution returned.";
+    status_ = RoutingSearchStatus::ROUTING_FAIL;
+    return nullptr;
+  }
+  if (best_verdict == IlsSlowGuard::kUnknown) {
+    LOG(WARNING) << "ILS: no schedule found for the routes returned, the "
+                    "solution may violate constraints.";
+  }
   return best_solution;
 }
 
@@ -4584,6 +4717,7 @@ int64_t RoutingModel::GetArcCostForFirstSolution(int64_t from_index,
   if (!is_bound_to_end_ct_added_.Switched()) {
     // Lazily adding path-cumul constraint propagating connection to route end,
     // as it can be pretty costly in the general case.
+    const FastIlsOwnScope own_scope(this);  // [d25c]
     std::vector<IntVar*> zero_transit(Size(), solver_->MakeIntConst(0));
     solver_->AddConstraint(solver_->MakeDelayedPathCumul(
         nexts_, active_, is_bound_to_end_, zero_transit));
@@ -7775,6 +7909,7 @@ void RoutingDimension::SetupGlobalSpanCost(
       solver->AddConstraint(solver->MakeIfThenElseCt(
           model_->vehicle_route_considered_[i], cumuls_[model_->Start(i)],
           max_end_cumul, global_span_cost_start_cumul));
+      FastIlsOwnSilent(model_);  // [d25c]
       start_cumuls.push_back(global_span_cost_start_cumul);
     }
     IntVar* const min_start_cumul = solver->MakeMin(start_cumuls)->Var();

@@ -5,7 +5,13 @@
 // windows, precedences, locks, groups, multi-index disjunctions, resources.
 namespace {
 
+// [d25d] Models that these checks refuse may still go to range dimensions.
 bool FastIlsReloadOk(const RoutingModel& model) {
+  return FastIlsCqDims(model).empty() ? FastIlsReloadResetOk(model)
+                                      : FastIlsCqOk(model);
+}
+
+bool FastIlsReloadResetOk(const RoutingModel& model) {
   const int64_t size = model.Size();
   std::vector<int64_t> cand;
   for (int64_t i = 0; i < size; ++i) {

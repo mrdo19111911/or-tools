@@ -54,6 +54,7 @@ bool FastIlsRtAccept(const RoutingModel& model) {
     }
   }
   if (const char* why = FastIlsRtModelCombos(model)) {
+    FastIlsNote("visit types with", why);  // [d25a]
     if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
       fprintf(stderr, "fastils: visit types with %s\n", why);
     }

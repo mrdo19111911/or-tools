@@ -47,7 +47,8 @@ bool IsPlainFastIlsDimension(const RoutingModel& model,
     if (dim->GetSlackCostCoefficientForVehicle(v) != 0) return false;
     const IntVar* start_cumul = dim->CumulVar(model.Start(v));
     const IntVar* end_cumul = dim->CumulVar(model.End(v));
-    if (start_cumul->Min() > 0 || end_cumul->Min() > 0) return false;
+    if (end_cumul->Min() > 0) return false;
+    if (start_cumul->Min() > 0 && !FastIlsSlIs(model, dim)) return false;  // [d25e]
   }
   int64_t max_capacity = 0;
   for (const int64_t c : dim->vehicle_capacities()) {
@@ -56,8 +57,8 @@ bool IsPlainFastIlsDimension(const RoutingModel& model,
   const int num_cumuls = dim->cumuls().size();
   for (int64_t i = 0; i < num_cumuls; ++i) {
     if (dim->HasCumulVarPiecewiseLinearCost(i)) return false;
-    if (dim->HasCumulVarSoftUpperBound(i)) return false;
-    if (dim->HasCumulVarSoftLowerBound(i)) return false;
+    if ((dim->HasCumulVarSoftUpperBound(i) || dim->HasCumulVarSoftLowerBound(i)) &&
+        !FastIlsEbIndex(model, dim, i)) return false;  // [d25b] end loads
     if (i < static_cast<int64_t>(dim->forbidden_intervals().size()) &&
         dim->forbidden_intervals()[i].NumIntervals() > 0) {
       return false;
@@ -84,6 +85,7 @@ bool IsPlainFastIlsDimension(const RoutingModel& model,
 bool IsCapacityFastIlsDimension(const RoutingModel& model,
                                 const RoutingDimension* dim) {
   if (!dim->IsUnary()) return false;
+  if (FastIlsSlIs(model, dim)) return true;  // [d25e] loaded starts
   const int num_vehicles = model.vehicles();
   const int64_t size = model.Size();
   // [dot17] A demand s >= 0 at the start (AddConstantDimension: every node,
@@ -226,7 +228,13 @@ bool FastIlsLengthUnbounded(const RoutingModel& model,
 }
 
 bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
+  const std::vector<const RoutingDimension*> cq = FastIlsCqDims(model);  // [d25d]
   for (const RoutingDimension* dim : model.GetDimensions()) {
+    if (FastIlsUcTwinOf(model, dim) != nullptr) continue;  // [d25c] linked slacks
+    if (std::find(cq.begin(), cq.end(), dim) != cq.end()) {  // [d25d]
+      if (!FastIlsCqTake(model, dim, dims)) return false;
+      continue;
+    }
     if (!IsPlainFastIlsDimension(model, dim)) {
       if (dims->time == nullptr && IsTimeFastIlsDimension(model, dim)) {
         dims->time = dim;
@@ -239,6 +247,7 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
         continue;
       }
       if (FastIlsTdimTakeTime(model, dim, dims)) continue;  // [d24a]
+      if (FastIlsRgTake(model, dim, dims)) continue;  // [d25b]
       return false;
     }
     // [patch bal] Global span cost (see IsPlainFastIlsDimension): at most one
@@ -273,7 +282,8 @@ bool GetFastIlsDimensions(const RoutingModel& model, FastIlsDimensions* dims) {
     } else if (dims->length == nullptr && !dim->IsUnary() &&
                IsLengthFastIlsDimension(model, dim)) {
       dims->length = dim;
-    } else if (!FastIlsTdimTakeLen(model, dim, dims)) {  // [d24a]
+    } else if (!FastIlsTdimTakeLen(model, dim, dims) &&  // [d24a]
+               !FastIlsRgTake(model, dim, dims)) {        // [d25d]
       return false;
     }
   }

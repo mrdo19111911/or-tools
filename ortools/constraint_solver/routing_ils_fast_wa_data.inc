@@ -44,7 +44,7 @@ inline std::vector<int> FastIlsWaCluster(const std::vector<uint64_t>& cols,
   }
   auto pop = [&](const uint64_t* x) {
     int s = 0;
-    for (int w = 0; w < words; ++w) s += static_cast<int>(__popcnt64(x[w]));
+    for (int w = 0; w < words; ++w) s += ORT_FAST_POPCOUNT(x[w]);
     return s;
   };
   std::vector<int> order(num_cols), size(num_cols);
@@ -68,7 +68,7 @@ inline std::vector<int> FastIlsWaCluster(const std::vector<uint64_t>& cols,
         const uint64_t* y = &uni[static_cast<size_t>(u) * words];
         int add = 0;
         for (int w = 0; w < words; ++w) {
-          add += static_cast<int>(__popcnt64(x[w] & ~y[w]));
+          add += ORT_FAST_POPCOUNT(x[w] & ~y[w]);
         }
         if (b < 0 || add < best_add ||
             (add == best_add && usize[u] < best_size)) {

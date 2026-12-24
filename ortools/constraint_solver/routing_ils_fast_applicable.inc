@@ -1,12 +1,15 @@
 // Fragment of routing_ils.cc (textual include): FastIlsIsApplicable.
-bool FastIlsIsApplicable(const RoutingModel& model) {
+// [d25g] FastIlsIsApplicable: this, else routing_ils_fast_rx_build.inc.
+static bool FastIlsCoreApplicable(const RoutingModel& model) {
   const int num_vehicles = model.vehicles();
   if (num_vehicles == 0 || model.nodes() == 0) return FastIlsWhy("no vehicle or no node");
+  if (!FastIlsUcPrepare(model)) return false;  // [d25c] user constraints, domains
   // [patch pd] Pickup & delivery pairs: see FastIlsPairsSupported.
   std::vector<int64_t> sibling;
   {
     const char* why = nullptr;
     if (!FastIlsPairsSupported(model, &sibling, &why)) {
+      FastIlsNote("pairs", why);  // [d25a]
       if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
         fprintf(stderr, "fastils: pairs: %s\n", why != nullptr ? why : "?");
       }
@@ -23,6 +26,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
     const char* why = nullptr;
     if (!FastIlsTypeMasks(model, sibling, &bit, &bad, &why) &&
         !FastIlsRtAccept(model)) {  // [d23a]
+      FastIlsNote("visit types", why);  // [d25a]
       if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
         fprintf(stderr, "fastils: visit types: %s\n", why);
       }
@@ -72,17 +76,22 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
   if (num_customers == 0) return FastIlsWhy("no visit");
   FastIlsDimensions dims;
   if (!GetFastIlsDimensions(model, &dims)) {
+    FastIlsNote("unsupported dimension");  // [d25a]
     if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
       fprintf(stderr, "fastils: unsupported dimension\n");
     }
     return false;
   }
+  if (!FastIlsSlOk(model, dims)) return false;  // [d25e] routing_ils_fast_sl_ok.inc
+  if (!FastIlsRgOk(model, dims)) return false;  // [d25b] routing_ils_fast_rg_model.inc
+  if (!FastIlsUcOk(model, dims)) return false;  // [d25c] routing_ils_fast_uc_model.inc
   // [patch bal] Global span cost: coefficient small enough to keep costs far
   // from overflows (the route length bound is checked by BuildFastIlsData).
   // [dot12] The span is on a length dimension, independent of the time one:
   // it adds to time costs / breaks (both accepted with it).
   if (dims.gspan != nullptr &&
       dims.gspan->global_span_cost_coefficient() > (int64_t{1} << 40)) {
+    FastIlsNote("global span coefficient too large");  // [d25a]
     if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
       fprintf(stderr, "fastils: global span coefficient too large\n");
     }
@@ -110,6 +119,7 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
     bool any = false;
     for (const auto tail : graph.AllNodes()) {
       for (const auto head : graph[tail]) {
+        if (FastIlsUcPrec(model, dim, tail, head)) continue;  // [d25c]
         any = true;
         if (tail < 0 || tail >= size || !model.IsPickup(tail) ||
             sibling[tail] != head) {
@@ -118,7 +128,8 @@ bool FastIlsIsApplicable(const RoutingModel& model) {
       }
     }
     if (!any) continue;
-    bool monotone = dim == dims.time || dim == dims.length;
+    bool monotone = dim == dims.time || dim == dims.length ||
+                    FastIlsPdjMonotone(model, dim);  // [d25e]
     if (!monotone && dim->IsUnary()) {
       monotone = true;
       const auto& evaluator = dim->GetUnaryTransitEvaluator(0);

@@ -35,6 +35,8 @@ void FastIlsCheck(const RoutingModel& model, const FastIlsData& data,
   FastIlsCheckRes(model, result, problems);  // [d22b]
   FastIlsCheckDock(model, result, problems);  // [d23e]
   cost = CapAdd(cost, FastIlsCheckXc(model, data, result, problems));  // [d23b]
+  cost = CapAdd(cost, FastIlsCheckRg(model, result, problems));  // [d25b]
+  FastIlsCheckCq(model, result, problems);  // [d25d]
   const int used = x.used;
   const int64_t gs_max = x.gs_max;
   const int64_t tc_total = x.tc_total;

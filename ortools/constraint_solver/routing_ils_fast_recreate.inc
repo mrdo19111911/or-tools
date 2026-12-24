@@ -171,6 +171,7 @@
     if (knn_ > 0) return RecreateKnn();
     dropped_now_.clear();
     ++rc_stamp_;  // [dot17]
+    if (uc_on_) [[unlikely]] UcBegin();  // [d25c]
     if (!d_.grp.empty()) grp_drop_.resize(d_.grp_first.size(), 0);
     if (dj_any_) [[unlikely]] DjBegin();  // [dot20]
     bool ok;
@@ -231,7 +232,8 @@
       ok = tw_ ? RecreateScan<true, true, true, true>()
                : RecreateScan<true, false, true, true>();
     } else if (ext_) {
-      ok = !hetero_ ? RecreateScan<false, false, true>()
+      ok = PfOn()    ? (symmetric_ ? PfRecreate<true>() : PfRecreate<false>())  // [d25k]
+           : !hetero_ ? RecreateScan<false, false, true>()
            : tw_    ? RecreateScan<true, true, true>()
                     : RecreateScan<true, false, true>();
     } else {
@@ -254,7 +256,7 @@
         if (tbad_[v]) return false;
       }
     }
-    if (run_ && d_.has_half) [[unlikely]] {
+    if (run_ && (d_.has_half || d_.stock)) [[unlikely]] {  // [d25e]
       // [dot17] A free delivery of a locked pickup may come back elsewhere.
       for (const int v : touched_) {
         if (MaxRunLoad(v) > d_.capacity[v * d_.num_dims + d_.run_dim]) {
@@ -262,6 +264,7 @@
         }
       }
     }
+    if (rg_on_) [[unlikely]] RgPolish();  // [d25b]
     if (num_classes_ > 1) ChangeVehicleTypes();
     return true;
   }

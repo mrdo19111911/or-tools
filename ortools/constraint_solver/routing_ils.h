@@ -32,6 +32,28 @@
 
 namespace operations_research {
 
+// [d25c] The constraints posted to the solver of `model` while a scope is
+// alive belong to RoutingModel; all others are user constraints, which the
+// fast path must understand or refuse (routing_ils_fast_uc_own.inc).
+class FastIlsOwnScope {
+ public:
+  explicit FastIlsOwnScope(const RoutingModel* model);
+  ~FastIlsOwnScope();
+  FastIlsOwnScope(const FastIlsOwnScope&) = delete;
+  FastIlsOwnScope& operator=(const FastIlsOwnScope&) = delete;
+
+ private:
+  const RoutingModel* const model_;
+  const int begin_;
+};
+// Forgets the scopes of a model (~RoutingModel).
+void FastIlsOwnForget(const RoutingModel* model);
+// The constraint just posted by the model visits nothing (Accept is empty).
+void FastIlsOwnSilent(const RoutingModel* model);
+
+// [d25i] The solver holds constraints not posted by RoutingModel.
+bool FastIlsHasUserConstraints(const RoutingModel& model);
+
 // Returns a DecisionBuilder implementing a perturbation step of an Iterated
 // Local Search approach.
 DecisionBuilder* MakePerturbationDecisionBuilder(
@@ -169,6 +191,24 @@ std::vector<std::pair<IntervalVar*, int64_t>> FastIlsBreakHints(
     const RoutingModel& model,
     const std::vector<std::vector<int64_t>>& routes);
 
+// [d25g] Models taken by the exact routes path: cumuls and break starts of the
+// schedule of `routes` that has the cost of the fast path (empty for the other
+// models). Fixed by the restores (routing_ils_fast_rx_times.inc).
+struct FastIlsRxFixes {
+  std::vector<std::pair<IntVar*, int64_t>> cumuls;
+  std::vector<std::pair<IntervalVar*, int64_t>> breaks;
+};
+FastIlsRxFixes FastIlsRxTimes(const RoutingModel& model,
+                              const std::vector<std::vector<int64_t>>& routes);
+// [d25j] Dimensions with extra time costs (waiting costs or limits, soft lower
+// bounds, overtime...): cumuls of the cheapest schedule of `routes`, fixed by the
+// restores (routing_ils_fast_sched.inc). Empty if there is nothing to fix.
+std::vector<std::pair<IntVar*, int64_t>> FastIlsScheduleTimes(
+    const RoutingModel& model,
+    const std::vector<std::vector<int64_t>>& routes);
+// The first solution of CP was not a solution for that path: never returned.
+bool FastIlsRxFirstRefused(const RoutingModel& model);
+
 // [d22b] Resource variables of `assignment` for `routes` (as
 // FastIlsResult::routes): the used routes of the vehicles that need a
 // resource get distinct fitting resources of group 0 (matching), the other
@@ -195,6 +235,50 @@ using FastIlsProgressCallback =
 void SetIlsFastProgressCallback(const RoutingModel* model,
                                 FastIlsProgressCallback callback);
 FastIlsProgressCallback GetIlsFastProgressCallback(const RoutingModel* model);
+
+// [d25a] Strict mode and reasons (routing_ils_fast_strict.inc), see
+// RoutingModel::SetIlsFastPathStrict and ils_fast_path_reason.
+enum class FastIlsFailure {
+  kNone,
+  kRefused,          // the model
+  kCheckFailed,      // restore checks
+  kNoFirstSolution,  // none found by the CP
+  kFirstRefused,     // not usable by the fast path (another one may be)
+};
+// FastIlsIsApplicable, recording the reason of a refusal.
+bool FastIlsGate(const RoutingModel& model);
+// Strict mode on for `model` (member or environment, fast path enabled).
+bool FastIlsStrict(const RoutingModel& model);
+// The ILS must return null instead of running its CP-based loop: strict mode,
+// or called by SolveWithIlsFastPath (which then runs the original search).
+bool FastIlsNoFallback(const RoutingModel& model);
+// [d25m] routing_ils_fast_auto_plain.inc
+bool FastIlsPlainOk(RoutingModel* model, const Assignment** solution,
+                    const RoutingSearchParameters& parameters);
+// [d25m] While it lives, slow transit callbacks of a closed model are read once
+// per arc (routing_ils_fast_auto_memo.inc). Nothing if there is one already.
+class FastIlsArcMemo {
+ public:
+  explicit FastIlsArcMemo(RoutingModel* model);
+  ~FastIlsArcMemo();
+  // Estimated time to read the arcs of the slow callbacks not read yet.
+  absl::Duration ReadTime() const;
+  // FastIlsGate; false (with a reason) if it still reads slow callbacks at
+  // `deadline`. Strict mode: reads to the end.
+  bool Gate(const RoutingModel& model, absl::Time deadline) const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+// [d25m] Time for the first solution, at most `limit`.
+absl::Duration FastIlsFirstTime(const RoutingModel& model, absl::Duration limit);
+void FastIlsSetReason(const RoutingModel& model, FastIlsFailure failure,
+                      const std::string& reason);
+void FastIlsForget(const RoutingModel* model);  // by ~RoutingModel
+// The model has time-dependent transits: ignored by the CP model, so the first
+// solution may be both cheaper than the fast path's and infeasible.
+bool FastIlsTimeDependent(const RoutingModel& model);
 
 }  // namespace operations_research
 

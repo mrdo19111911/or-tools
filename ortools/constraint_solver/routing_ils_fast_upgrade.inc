@@ -69,6 +69,7 @@
         }
         if constexpr (kTw) ok = ok && !tbad_[v];
         if (rl_on_) [[unlikely]] ok = ok && RlUpFits(v, w, c);  // [d22c]
+        if (rg_on_ && ok && d_.fixed[w] + CostUnder(v, d_.cost_class[w]) - cur >= *best) continue;  // [d25d]
         if (xl_on_) [[unlikely]] ok = ok && XlUpSel(v, w, c);  // [d24a]
         // [patch pd] Running load: whole route, then per position below.
         const int64_t* sm = nullptr;
@@ -155,7 +156,10 @@
           if constexpr (kPd) run_ok = sm == nullptr || sm[i] <= room_run;
           if (md_on_ && run_ok && sm != nullptr) [[unlikely]] run_ok = MdPos(i);  // [d23c2]
           if (rtu != nullptr && !rtu[i]) [[unlikely]] run_ok = false;  // [d23a]
-          if (xl_on_ && run_ok) [[unlikely]] run_ok = XlGap(i, prev, next);  // [d24a]
+          if (xl_on_ && run_ok &&  // [d24a] [d25d] cost first
+              (!rg_on_ || base + cl[prev] + rc[next] - dm[prev * n + next] < *best)) [[unlikely]] {
+            run_ok = XlGap(i, prev, next);
+          }
           if (run_ok && (!limited ||
                          lcol[prev] + lrow[next] - lm[prev * n + next] <= room)) {
             int64_t delta = base + cl[prev] + rc[next] - dm[prev * n + next];

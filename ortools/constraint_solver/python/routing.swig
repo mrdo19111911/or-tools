@@ -128,6 +128,15 @@ struct RoutingSearchStatus {
 }  // namespace operations_research
 
 // TODO(user): Use ignoreall/unignoreall for this one. A lot of work.
+// [d25a] A Python exception raised in a callback while C++ was running (e.g. a
+// transit callback returning a float) is still pending when the method returns:
+// raise it, instead of the SystemError "returned a result with an exception
+// set" of the interpreter.
+%exception {
+  try { $action }
+  catch (Swig::DirectorException &e) { SWIG_fail; }
+  if (PyErr_Occurred()) SWIG_fail;
+}
 //swiglint: disable include-h-allglobals
 %include "ortools/constraint_solver/routing.h"
 

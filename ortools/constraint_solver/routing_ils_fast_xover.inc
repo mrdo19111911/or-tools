@@ -45,6 +45,7 @@
   // ones Init checks (md network, route limit) are left out.
   bool PopSupported() const {
     return !locks_ && !dj_any_ && !pa_any_ && d_.grp.empty() && !res_on_ &&
+           !uc_on_ &&  // [d25c]
            !d_.dk.on && !rl_on_ && !rt_on_ && !stn_load_;
   }
 

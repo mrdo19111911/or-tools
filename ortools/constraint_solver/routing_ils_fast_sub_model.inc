@@ -4,6 +4,7 @@ namespace {
 
 // [dot13] Rejection with its reason (printed with ORT_ILS_FAST_WHY): false.
 bool FastIlsWhy(const char* why) {
+  FastIlsLastWhy() = why != nullptr ? why : "";  // [d25a]
   if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
     fprintf(stderr, "fastils: %s\n", why);
   }
@@ -22,12 +23,14 @@ bool FastIlsWhy(const char* why) {
 // breaks FastIlsBrkDp. Rejected (false, reason with ORT_ILS_FAST_WHY): a
 // break distance rule, an end cumul min above the start (forced
 // waiting at the end), an empty route longer than ub.
+int64_t FastIlsUcSpanUb(const RoutingModel& model, const RoutingDimension* dim,
+                        int v);  // [d25c] routing_ils_fast_uc_twin.inc
 bool FastIlsSpanUbSupported(const RoutingModel& model,
                             const RoutingDimension* dim) {
   const char* why = nullptr;
   bool any = false;
   for (int v = 0; v < model.vehicles() && why == nullptr; ++v) {
-    const int64_t ub = dim->GetSpanUpperBoundForVehicle(v);
+    const int64_t ub = FastIlsUcSpanUb(model, dim, v);  // [d25c]
     if (ub >= dim->vehicle_capacities()[v]) continue;
     any = true;
     const IntVar* start_cumul = dim->CumulVar(model.Start(v));
@@ -65,6 +68,7 @@ bool FastIlsSpanUbSupported(const RoutingModel& model,
       why = "span upper bound with multi-interval time windows and span costs";
     }
   }
+  if (why != nullptr) FastIlsNote(why);  // [d25a]
   if (why != nullptr && std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
     fprintf(stderr, "fastils: %s\n", why);
   }
@@ -98,6 +102,7 @@ bool FastIlsLocksAndGroupsOk(const RoutingModel& model,
       }
     }
   }
+  if (why != nullptr) FastIlsNote(why);  // [d25a] group
   if (why != nullptr && std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
     fprintf(stderr, "fastils: %s\n", why);
   }

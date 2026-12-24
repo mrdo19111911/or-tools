@@ -13,6 +13,7 @@
     if (fd_on_ && !xc_on_) [[unlikely]] {  // [d24d] routing_ils_fast_fd.inc
       FdScanFresh<kTw, kExt>(c, cmask, can_open, best, best_v, best_pos,
                              best_fresh);
+      if (kExt && op_try_ && best_v >= 0) best = OpPrice(best, c);  // [d25h]
       return;
     }
     const bool mtw = d_.has_mtw;  // [dot12] (in a register)
@@ -44,7 +45,7 @@
       if (dep_on_ && !DepFits1(v, c)) continue;  // [d23d]
       if (xl_on_ && !XlFits1(v, c)) [[unlikely]] continue;  // [d24a]
       int64_t delta = d_.fixed[v] + cl[0] + rc[0] + gs_extra(0, 0);
-      if (xc_on_) [[unlikely]] delta += XcBias(v, 0);  // [d23b]
+      if (xc_on_) [[unlikely]] delta += XcBias(v, 0) + RgBias(v, c);  // [d23b] [d25b]
       if constexpr (kTc) {
         if (delta < best) delta += TimeCostOf(&c, 1, v).cost;
       }
@@ -60,6 +61,7 @@
         best_fresh = true;
       }
     }
+    if (kExt && op_try_ && best_v >= 0) [[unlikely]] best = OpPrice(best, c);  // [d25h]
   }
 
   // RecreateScan: inserts c at position best_pos of route best_v (best_fresh:

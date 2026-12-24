@@ -16,7 +16,7 @@ namespace {
 // RoutingDimension keeps the evaluator of each cumul-dependent class private
 // (cumul_dependent_class_evaluators_); explicit instantiation may name a
 // private member, which gives its pointer. Clean alternative: a public getter
-// in routing.h (see par/d22a/HOOKS.md).
+// in routing.h.
 template <typename Tag, typename Tag::type M>
 struct FastIlsTdtRob {
   friend typename Tag::type FastIlsTdtGet(Tag) { return M; }

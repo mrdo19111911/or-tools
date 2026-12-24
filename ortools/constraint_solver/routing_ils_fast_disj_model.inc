@@ -36,17 +36,20 @@ bool FastIlsDisjMultiK(const RoutingModel& model, int k) {
   const RoutingModel::DisjunctionIndex dj(k);
   const auto& nodes = model.GetDisjunctionNodeIndices(dj);
   if (FastIlsDisjPdAltK(model, k)) return false;  // [dot20 pdalt]
+  if (FastIlsPdjIs(model, k)) return false;  // [d25e] {pickup, delivery}
   if (nodes.size() != 1 || model.GetDisjunctionMaxCardinality(dj) != 1) {
     return true;
   }
-  return model.GetDisjunctionIndices(nodes[0]).size() > 1;
+  return model.GetDisjunctionIndices(nodes[0]).size() > 1 &&
+         !FastIlsSingleDisjs(model, nodes[0]);  // [d25b]
 }
 
 // True if index i is in a disjunction of FastIlsDisjMultiK (O(1)).
 bool FastIlsDisjMultiIndex(const RoutingModel& model, int64_t i) {
   const auto& ds = model.GetDisjunctionIndices(i);
   if (ds.empty()) return false;
-  if (ds.size() > 1) return true;
+  if (FastIlsPdjNode(model, i)) return false;  // [d25e]
+  if (ds.size() > 1) return !FastIlsSingleDisjs(model, i);  // [d25b]
   if (FastIlsDisjPdAltK(model, ds[0].value())) return false;  // [dot20 pdalt]
   return model.GetDisjunctionNodeIndices(ds[0]).size() != 1 ||
          model.GetDisjunctionMaxCardinality(ds[0]) != 1;
@@ -88,8 +91,7 @@ bool FastIlsDisjOk(const RoutingModel& model,
         return FastIlsWhy("disjunction with a vehicle start or end");
       }
       if (sibling[i] >= 0) {
-        return FastIlsWhy("pickup or delivery in a disjunction of several "
-                          "indices");
+        return FastIlsWhy(FastIlsPdjWhy(model, dj));  // [d25e]
       }
     }
   }

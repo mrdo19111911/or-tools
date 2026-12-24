@@ -4,10 +4,12 @@
 // costs by FastIlsBuildXc; only Init / Run / FullCost add XcRoute (behind
 // `if (xc_on_) [[unlikely]]`: models without these costs run unchanged).
   void XcSetup() {
-    xc_on_ = d_.xc.on;
+    xc_on_ = d_.xc.on || rgb_on_;  // [d25b]
     xq_ = d_.xc.quad.empty() ? nullptr : d_.xc.quad.data();
   }
-  int64_t XcRoute(int v) const { return d_.xc.Route(v, seq_[v]); }
+  int64_t XcRoute(int v) const {
+    return d_.xc.Route(v, seq_[v]) + EbRoute(v);  // [d25b]
+  }
   // Recreate hint (RecreateScan): exact quadratic amortized change of one
   // more visit on route v with len visits, -quad * (2 len + 1); 0 without.
   int64_t XcBias(int v, int len) const {

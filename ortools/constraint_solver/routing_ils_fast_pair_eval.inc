@@ -38,8 +38,9 @@
     const int64_t* rl = run_ ? rl_[v].data() : nullptr;
     const int64_t* sm = run_ ? smax_[v].data() : nullptr;
     const int64_t cap_r = run_ ? d_.capacity[v * nd + rk] : 0;
-    if (run_ && dem_p_run > cap_r) return;
-    const int64_t base = len == 0 ? d_.fixed[v] : 0;
+    if (run_ && dem_p_run > cap_r && !d_.stock) return;  // [d25e]
+    int64_t base = len == 0 ? d_.fixed[v] : 0;
+    if (len == 0 && op_try_) [[unlikely]] base -= OpPairCut(v, p, q);  // [d25h]
     // [patch lifo] Pair order of vehicle v (0: any; see RebuildPolicy).
     const int pol = kPol ? d_.policy[v] : 0;
     const PolLab* plab = pol != 0 ? lab_[v].data() : nullptr;

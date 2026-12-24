@@ -7,6 +7,11 @@ namespace {
 
 // "fastils: reload: <why>" (ORT_ILS_FAST_WHY), false.
 bool FastIlsReloadWhy(const char* why) {
+  if (fastils_reload_quiet) {  // [d25d] FastIlsCqReload
+    fastils_reload_reason = why;
+    return false;
+  }
+  FastIlsNote("reload", why);  // [d25a]
   if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
     fprintf(stderr, "fastils: reload: %s\n", why);
   }
@@ -60,7 +65,8 @@ bool FastIlsReloadCand(const RoutingModel& model, int64_t i) {
     if (!dim->IsUnary() || dim->GetUnaryTransitEvaluator(0) == nullptr) {
       continue;
     }
-    if (dim->GetUnaryTransitEvaluator(0)(i) < 0) return true;
+    if (dim->GetUnaryTransitEvaluator(0)(i) < 0 &&
+        (dim->SlackVar(i)->Max() != 0 || !FastIlsSlIs(model, dim))) return true;  // [d25e]
   }
   return false;
 }

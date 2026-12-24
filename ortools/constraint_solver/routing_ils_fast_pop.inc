@@ -131,6 +131,7 @@
               (!dep_on_ || PopEnv("ORT_POP_DEP", 0) > 0) &&
               time_limit != absl::InfiniteDuration() &&
               time_limit >= absl::Seconds(PopEnv("ORT_POP_MIN_S", 30));  // short: weak
+    if (!pop_on_ && PkOn(time_limit)) return PkRun(time_limit, poll);  // [d25k]
     if (!pop_on_) return Run(time_limit, poll);
     const absl::Time start = absl::Now();
     const int n0 = std::max(1, static_cast<int>(PopEnv("ORT_POP_N0", 3)));

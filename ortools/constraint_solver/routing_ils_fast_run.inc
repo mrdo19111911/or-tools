@@ -37,6 +37,9 @@ FastIlsConfig MakeFastIlsConfig(const RoutingModel& model,
     const auto [t0, tf] = GetSimulatedAnnealingTemperatures(model, sa, &rnd);
     cfg.t0 = t0;
     cfg.tf = tf;
+    // [d25m] Not with resource groups: the first routes may lack resources,
+    // their cost then has the penalty of the repair.
+    cfg.auto_t = model.GetResourceGroups().empty();
   }
   if (const char* env = std::getenv("ORT_ILS_FAST_NEIGHBORS")) {
     cfg.insert_neighbors = std::atoi(env);
@@ -57,33 +60,66 @@ FastIlsResult RunFastIls(
     const FastIlsVerify& verify) {
   FastIlsResult result;
   result.routes = initial_routes;
+  FastIlsTakeWhy();  // [d25a]
   result.routes.resize(model.vehicles());
-  const FastIlsData data = BuildFastIlsData(model);
+  if (const auto rx = FastIlsState(&model).rx) {  // [d25g] exact routes path
+    return FastIlsRxRun(model, *rx, initial_routes, seed, time_limit, poll, verify);
+  }
+  // [d25m] Reading the callbacks counts in the time limit. If it takes all of
+  // it, the first solution is returned (strict mode: read to the end).
+  const absl::Time deadline = absl::Now() + time_limit;
+  // About 40 ns per arc for the tables built after the reading.
+  const absl::Duration tables =
+      absl::Nanoseconds(40) * static_cast<double>(model.Size()) * model.Size();
+  const FastIlsData data = BuildFastIlsData(
+      model, FastIlsStrict(model) ? absl::InfiniteFuture() : deadline - tables);
+  if (std::getenv("ORT_ILS_FAST_WHY") != nullptr) {
+    fprintf(stderr, "fastils: arc matrices read, %.0f of %.0f ms left\n",
+            absl::ToDoubleMilliseconds(deadline - absl::Now()),
+            absl::ToDoubleMilliseconds(time_limit));
+  }
+  if (fastils_read_late) {
+    FastIlsRunFail(model, "no time left to read the arc costs");
+    result.verify_failed = true;
+    return result;
+  }
   if (!data.valid) {
     LOG(WARNING) << "RunFastIls: unsupported model data";
+    FastIlsRunFail(model, "unsupported model data");  // [d25a]
     result.verify_failed = true;  // CP-based ILS instead
     return result;
   }
   if (!FastIlsMzipFits(data)) {  // [d24c] exact matrix memory
+    FastIlsRunFail(model, "arc matrices too large");  // [d25a]
     result.verify_failed = true;  // CP-based ILS instead
     return result;
   }
-  const FastIlsConfig cfg = MakeFastIlsConfig(model, parameters, seed);
+  FastIlsConfig cfg = MakeFastIlsConfig(model, parameters, seed);
   std::vector<std::vector<int>> routes(data.num_vehicles);
   for (int v = 0; v < data.num_vehicles && v < initial_routes.size(); ++v) {
     for (const int64_t index : initial_routes[v]) {
       if (index < 0 || index >= static_cast<int64_t>(data.index_to_local.size()) ||
           data.index_to_local[index] < 0) {
         LOG(WARNING) << "RunFastIls: unexpected index " << index;
+        FastIlsRunFail(model, "unexpected index in the first solution");  // [d25a]
         result.verify_failed = true;  // CP-based ILS instead
         return result;
       }
       routes[v].push_back(data.index_to_local[index]);
     }
   }
+  time_limit = deadline - absl::Now();
+  if (cfg.auto_t && time_limit > absl::Milliseconds(50)) {  // [d25m] measured
+    FastSisrSearch::ProbeTemperatures(
+        data, seed, routes, time_limit,
+        [&](int64_t cost) { return !poll || poll(CapAdd(cost, data.cost_offset), 0); },
+        &cfg);
+  }
   FastSisrSearch search(data, cfg, seed);
   if (!search.Init(routes)) {
     LOG(WARNING) << "RunFastIls: cannot complete the initial routes";
+    FastIlsRunFail(model, "first solution refused by the fast path",  // [d25a]
+                   FastIlsFailure::kFirstRefused);
     result.verify_failed = true;  // CP-based ILS instead
     return result;
   }
@@ -100,6 +136,7 @@ FastIlsResult RunFastIls(
   // [dot13] The poll sees model costs (offset included). [dot14] Restore
   // checks (safety net, outside the search loop): see routing_ils.h.
   const absl::Time start = absl::Now();
+  time_limit = std::max(absl::Milliseconds(1), deadline - start);  // [d25m]
   const bool unlimited = time_limit == absl::InfiniteDuration();
   const absl::Duration first_min =
       std::max(absl::Milliseconds(30), unlimited ? absl::ZeroDuration()
@@ -146,6 +183,8 @@ FastIlsResult RunFastIls(
   search.PopRun(time_limit, model_poll);  // [d23g] plain Run if off
   if (search.res_failed()) {  // [d22b] routing_ils_fast_res_search.inc
     LOG(WARNING) << "RunFastIls: the routes cannot all get a resource";
+    FastIlsRunFail(model, "the routes cannot all get a resource",  // [d25a]
+                   FastIlsFailure::kFirstRefused);
     result.verify_failed = true;  // CP-based ILS instead
     return result;
   }

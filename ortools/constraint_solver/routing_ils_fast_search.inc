@@ -26,6 +26,7 @@ struct FastIlsConfig {
   double blink_rate = 0.01;
   double t0 = 100;
   double tf = 1;
+  bool auto_t = false;  // [d25m] t0, tf measured (ProbeTemperatures)
   // If > 0, a removed customer is only inserted next to one of its this many
   // nearest neighbors (or in an empty route); 0 scans all positions.
   int insert_neighbors = 0;
@@ -70,13 +71,26 @@ class FastSisrSearch {
 #include "ortools/constraint_solver/routing_ils_fast_res_search.inc"  // [d22b]
 #include "ortools/constraint_solver/routing_ils_fast_mdim_search.inc"  // [d23c]
 #include "ortools/constraint_solver/routing_ils_fast_wa_search.inc"  // [d24b]
+#include "ortools/constraint_solver/routing_ils_fast_sg_search.inc"  // [d25p]
 #include "ortools/constraint_solver/routing_ils_fast_amort_search.inc"  // [d23b]
 #include "ortools/constraint_solver/routing_ils_fast_rtype_check.inc"  // [d23a]
 #include "ortools/constraint_solver/routing_ils_fast_rtype_sel.inc"  // [d23a]
 #include "ortools/constraint_solver/routing_ils_fast_dock_search.inc"  // [d23e]
 #include "ortools/constraint_solver/routing_ils_fast_xover.inc"  // [d23g]
 #include "ortools/constraint_solver/routing_ils_fast_pop.inc"  // [d23g]
+#include "ortools/constraint_solver/routing_ils_fast_auto_probe.inc"  // [d25m]
 #include "ortools/constraint_solver/routing_ils_fast_tdim_search.inc"  // [d24a]
+#include "ortools/constraint_solver/routing_ils_fast_rg_search.inc"  // [d25b]
+#include "ortools/constraint_solver/routing_ils_fast_cq_search.inc"  // [d25d]
+#include "ortools/constraint_solver/routing_ils_fast_rg_station.inc"  // [d25b]
+#include "ortools/constraint_solver/routing_ils_fast_rg_polish.inc"  // [d25b]
+#include "ortools/constraint_solver/routing_ils_fast_sl_search.inc"  // [d25e]
+#include "ortools/constraint_solver/routing_ils_fast_uc_state.inc"  // [d25c]
+#include "ortools/constraint_solver/routing_ils_fast_uc_search.inc"  // [d25c]
+#include "ortools/constraint_solver/routing_ils_fast_op_search.inc"  // [d25h]
+#include "ortools/constraint_solver/routing_ils_fast_ps_search.inc"  // [d25k]
+#include "ortools/constraint_solver/routing_ils_fast_pk_search.inc"  // [d25k]
+#include "ortools/constraint_solver/routing_ils_fast_pf_recreate.inc"  // [d25k]
 };
 #undef ORT_FAST_INLINE
 #undef ORT_FAST_LAMBDA_INLINE

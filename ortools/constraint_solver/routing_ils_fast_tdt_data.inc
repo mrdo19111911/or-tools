@@ -204,7 +204,7 @@ class FastIlsTdtPool {
 
 // Stand-alone self test with mock data (no model): one function, a peak
 // between 100 and 300 (f: 0 -> 50 -> 0). Returns the number of
-// failures; used by par/d22a/bench/tdt_harness.cc.
+// failures.
 inline int FastIlsTdtSelfTest() {
   FastIlsTdtData d;
   FastIlsTdtPool pool(&d);

@@ -167,6 +167,7 @@ struct FastIlsData {
   // grp_mem[grp_first[g] .. grp_first[g + 1]). Empty without groups.
   std::vector<int> grp, grp_first, grp_mem;
   FastIlsDisj dj;  // [dot20] routing_ils_fast_disj_data.inc
+  int64_t uc_cut = 0;  // [d25p] cost of the arcs cut by NextVar, 0: none
   FastIlsReload rl;  // [d22c] routing_ils_fast_reload_data.inc
   FastIlsPdAlt pa;  // [dot20 pdalt] routing_ils_fast_pdalt_data.inc
   // [dot14] Locks (routing_ils_fast_locks.inc): lock[v] = the locked first
@@ -177,6 +178,8 @@ struct FastIlsData {
   // [dot17] Some locked pickup has a free delivery (FastIlsSetLocks): the
   // running load of a route is checked after each recreate.
   bool has_half = false;
+  // [d25e] Loads on board delivered outside pairs (routing_ils_fast_sl_build.inc).
+  bool stock = false;
   FastIlsRes res;  // [d22b] shared resources (routing_ils_fast_res_data.inc)
   FastIlsMdim md;  // [d23c] routing_ils_fast_mdim_data.inc
   FastIlsWa wa;  // [d24b] wide allowed vehicles (routing_ils_fast_wa_data.inc)
@@ -187,6 +190,10 @@ struct FastIlsData {
   FastIlsXc xc;  // [d23b] amortized / energy / used when empty (amort_data.inc)
   FastIlsDock dk;  // [d23e] dock limit (routing_ils_fast_dock_data.inc)
   FastIlsTdim td;  // [d24a] extra lengths, second time (routing_ils_fast_tdim_data.inc)
+  FastIlsRg rg;  // [d25b] range dimensions (routing_ils_fast_rg_data.inc)
+  FastIlsCq cq;  // [d25d] those with unary transits, linked starts
+  FastIlsEb eb;  // [d25b] soft bounds on route end loads
+  FastIlsUc uc;  // [d25c] user constraints (routing_ils_fast_uc_data.inc)
   std::vector<uint64_t> ibit, ibad;  // per node
   // [patch] False if the data cannot be handled (too many vehicle classes
   // with allowed-vehicle restrictions).
