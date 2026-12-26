@@ -47,6 +47,7 @@ const Assignment* RoutingModel::SolveWithIlsFastPath(
                      "invalid search parameters");
     return original(assignments, parameters, solutions);  // reports the error
   }
+#include "ortools/constraint_solver/routing_ils_fast_tc_glue.inc"  // [d27d]
   const FastIlsArcMemo memo(this);
   const absl::Duration total = FastIlsAutoTime(*this, parameters);
   const auto time_left = [&]() { return total - elapsed(); };

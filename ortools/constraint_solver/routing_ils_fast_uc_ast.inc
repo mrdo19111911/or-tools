@@ -154,10 +154,12 @@ class FastIlsUcCollector : public FastIlsUcShapeVisitor {
     if (s.type == kVarValueWatcher || s.type == kVarBoundWatcher) {
       out_->watch.push_back(s);
     } else if (user) {
-      s.text = ct->DebugString();
+      s.text = Text(ct);  // [d27d]
       out_->user.push_back(s);
     }
   }
+  // [d27d] Of a user constraint.
+  virtual std::string Text(const Constraint* ct) const { return ct->DebugString(); }
   int rank() const {
     int r = rank_;
     while (r < static_cast<int>(own_.size()) && own_[r] == 2) ++r;

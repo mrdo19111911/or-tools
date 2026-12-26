@@ -1606,6 +1606,15 @@ class LinkStartVarIntervalVar : public Constraint {
 
   ~LinkStartVarIntervalVar() override {}
 
+  // [d27d] Read by the fast path (routing_ils_fast_tc_scan.inc).
+  void Accept(ModelVisitor* const visitor) const override {
+    visitor->BeginVisitConstraint("LinkStartVarInterval", this);
+    visitor->VisitIntervalArgument(ModelVisitor::kIntervalArgument, interval_);
+    visitor->VisitIntegerExpressionArgument("start_variable", start_);
+    visitor->VisitIntegerExpressionArgument("performed_variable", performed_);
+    visitor->EndVisitConstraint("LinkStartVarInterval", this);
+  }
+
   void Post() override {
     Demon* const demon = MakeConstraintDemon0(
         solver(), this, &LinkStartVarIntervalVar::PerformedBound,

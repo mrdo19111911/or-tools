@@ -139,6 +139,7 @@ class IntervalBinaryRelation : public Constraint {
     visitor->BeginVisitConstraint(ModelVisitor::kIntervalBinaryRelation, this);
     visitor->VisitIntervalArgument(ModelVisitor::kLeftArgument, t1_);
     visitor->VisitIntegerArgument(ModelVisitor::kRelationArgument, rel_);
+    if (delay_ != 0) visitor->VisitIntegerArgument("delay", delay_);  // [d27d]
     visitor->VisitIntervalArgument(ModelVisitor::kRightArgument, t2_);
     visitor->EndVisitConstraint(ModelVisitor::kIntervalBinaryRelation, this);
   }

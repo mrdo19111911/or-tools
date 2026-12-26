@@ -36,6 +36,9 @@
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "absl/strings/str_cat.h"  // [d25a]
+#include "absl/strings/str_format.h"  // [d27d]
+#include "absl/strings/str_join.h"  // [d27d]
+#include "absl/strings/str_replace.h"  // [d27d]
 #include "absl/time/time.h"
 #include "absl/types/span.h"
 #include "google/protobuf/repeated_ptr_field.h"
@@ -50,6 +53,8 @@
 #include "ortools/constraint_solver/routing_search.h"
 #include "ortools/constraint_solver/routing_types.h"
 #include "ortools/util/saturated_arithmetic.h"
+#include "ortools/constraint_solver/big_solve.h"  // [d27d]
+#include "ortools/constraint_solver/tc_solve.h"  // [d27d]
 #include "ortools/constraint_solver/routing_ils_fast_port.inc"  // [d25m]
 
 namespace operations_research {
@@ -200,6 +205,48 @@ namespace operations_research {
 #include "ortools/constraint_solver/routing_ils_fast_auto_first.inc"  // [d25m]
 #include "ortools/constraint_solver/routing_ils_fast_auto_memo.inc"  // [d25m]
 #include "ortools/constraint_solver/routing_ils_fast_auto.inc"  // [d25a]
+#include "ortools/constraint_solver/routing_ils_fast_tc_debug.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_types.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_scan.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_tidy.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_range.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_source.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_orders.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_rules.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_order_rules.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_dims.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_vehicle.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_arrive.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_ranges.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_windows.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_direct.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_common.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_split.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_locs.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_work.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_limits.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_near.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_arc_check.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_arcs.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_places.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_shrink.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_dump.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_times.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_read.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_given.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_check_intervals.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_check.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_out.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_calls.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_monitors.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_big.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_schedule.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_start.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_stop.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_tell.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_search.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_rounds.inc"  // [d27d]
+#include "ortools/constraint_solver/routing_ils_fast_tc_stages.inc"  // [d27d]
 #include "ortools/constraint_solver/routing_ils_fast_auto_solve.inc"  // [d25m]
 
 }  // namespace operations_research
